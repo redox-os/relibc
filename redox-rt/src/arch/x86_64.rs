@@ -229,10 +229,10 @@ asmfunction!(__relibc_internal_sigentry: ["
     and eax, edx
     bsf eax, eax
     jz 8f
-    lea rdi, [rip + {pctl} + {pctl_off_sender_infos}]
-    mov rdi, [rdi + rax * 8]
+    lea rdx, [rip + {pctl} + {pctl_off_sender_infos}]
+    mov rdx, [rdx + rax * 8]
     lock btr [rip + {pctl} + {pctl_off_pending}], eax
-    mov fs:[{tcb_sa_off} + {sa_tmp_id_inf}], rdi
+    mov fs:[{tcb_sa_off} + {sa_tmp_id_inf}], rdx
     jc 9f
 8:
     // Read second signal word - both process and thread simultaneously.
