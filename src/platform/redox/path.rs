@@ -71,7 +71,7 @@ pub fn fchdir(fd: c_int) -> Result<()> {
     let buf = standard_fpath(fd as usize, &mut buf)?;
     let fd = FdGuard::new(redox_rt::sys::fcntl(
         fd as usize,
-        syscall::F_DUPFD,
+        redox_protocols::protocol::F_DUPFD,
         syscall::UPPER_FDTBL_TAG,
     )?)
     .to_upper()

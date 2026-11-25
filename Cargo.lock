@@ -279,9 +279,9 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 
 [[package]]
 name = "libredox"
-version = "0.1.25"
+version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "61ff90caf6077a803a240f62fdbe88645a890bbca49ef8174c3cb0404362171d"
+checksum = "5af1f5b73a41c5574a999254b6277bc7e86ff0c5799986245074881084f9df4e"
 dependencies = [
  "bitflags",
  "libc",
@@ -456,8 +456,8 @@ dependencies = [
 
 [[package]]
 name = "redox-buffer-pool"
-version = "0.6.0"
-source = "git+https://gitlab.redox-os.org/redox-os/redox-buffer-pool.git#259719734304f6d2138b8b910fbdac663ebe6ff0"
+version = "0.6.1"
+source = "git+https://gitlab.redox-os.org/redox-os/redox-buffer-pool.git#717f6a7d1fa3b6db27c8924b6e5237f1f505d9f1"
 dependencies = [
  "guard-trait",
  "log",
@@ -481,8 +481,8 @@ checksum = "083c57139a99303d842a4cfe1f0fd6483d77d81eda1442be84bcb1a0f737ed96"
 
 [[package]]
 name = "redox-rings"
-version = "0.1.0"
-source = "git+https://gitlab.redox-os.org/redox-os/redox-rings.git#c56099c15a30636e7a528a6b37676daa7d9b6788"
+version = "0.2.1"
+source = "git+https://gitlab.redox-os.org/redox-os/redox-rings.git#ca86de024e2d1eec3e2777653949125f50408cce"
 dependencies = [
  "bitflags",
  "redox_syscall",
@@ -505,9 +505,9 @@ dependencies = [
 
 [[package]]
 name = "redox_event"
-version = "0.4.8"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c5018d583d6d2f5499352aea8d177e9067d1eb03ab17c78169d5ba7a30001b15"
+checksum = "982cc5b0a7a2bed8bf241aa81f0ac0d7c1bdffaf8c21ac66f5260ac0cd35eba9"
 dependencies = [
  "bitflags",
  "libredox",
@@ -516,8 +516,9 @@ dependencies = [
 
 [[package]]
 name = "redox_syscall"
-version = "0.9.6"
-source = "git+https://gitlab.redox-os.org/redox-os/kernel/#7824a967b630d4a81c0dbe75a3e50a2a3657cacd"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "edd973c57f78f119dcdcc597c41488cf409f26341a478d2fb580bbef1f731819"
 dependencies = [
  "bitflags",
 ]

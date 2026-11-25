@@ -71,8 +71,8 @@ bitflags = "2"
 ioslice = { version = "0.6", default-features = false }
 plain = "0.2"
 redox-path = "0.4.1"
-redox_protocols = { package = "libredox", version = "0.1.25", default-features = false, features = ["protocol"] }
-redox_syscall = "0.9.5"
+redox_protocols = { package = "libredox", version = "0.2.2", default-features = false, features = ["protocol"] }
+redox_syscall = "0.10"
 
 [build-dependencies]
 cc = "1"
@@ -131,7 +131,7 @@ sc = "0.2.7"
 redox_syscall.workspace = true
 redox-rt = { path = "redox-rt" }
 redox-path.workspace = true
-redox_event = { version = "0.4.8", default-features = false, features = ["redox_syscall"] }
+redox_event = { version = "0.5.1", default-features = false, features = ["redox_syscall"] }
 ioslice.workspace = true
 redox-ioctl = { path = "redox-ioctl" }
 redox_protocols.workspace = true
@@ -151,5 +151,5 @@ panic = "abort"
 [profile.release]
 panic = "abort"
 
-[patch.crates-io]
-redox_syscall = {git = "https://gitlab.redox-os.org/redox-os/kernel/"}
+# [patch.crates-io]
+# redox_syscall = {git = "https://gitlab.redox-os.org/redox-os/kernel/"}
