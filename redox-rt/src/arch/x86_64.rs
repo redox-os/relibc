@@ -229,10 +229,10 @@ asmfunction!(__relibc_internal_sigentry: ["
     and eax, edx
     bsf eax, eax
     jz 8f
-    lea rdi, [rip + {pctl} + {pctl_off_sender_infos}]
-    mov rdi, [rdi + rax * 8]
+    lea rdx, [rip + {pctl} + {pctl_off_sender_infos}]
+    mov rdx, [rdx + rax * 8]
     lock btr [rip + {pctl} + {pctl_off_pending}], eax
-    mov fs:[{tcb_sa_off} + {sa_tmp_id_inf}], rdi
+    mov fs:[{tcb_sa_off} + {sa_tmp_id_inf}], rdx
     jc 9f
 8:
     // Read second signal word - both process and thread simultaneously.
@@ -338,12 +338,12 @@ asmfunction!(__relibc_internal_sigentry: ["
     // skip the sigaltstack logic.
     lea rdx, [rip + {pctl} + {pctl_off_actions}]
 
-    mov ecx, eax
-    and ecx, 63
+    mov edi, eax
+    and edi, 63
 
     // LEA doesn't support 16x, so just do two x8s.
-    lea rdx, [rdx + 8 * rcx]
-    lea rdx, [rdx + 8 * rcx]
+    lea rdx, [rdx + 8 * rdi]
+    lea rdx, [rdx + 8 * rdi]
 
     bt qword ptr [rdx], {SA_ONSTACK_BIT}
     jnc 4f
