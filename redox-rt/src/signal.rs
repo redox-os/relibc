@@ -138,7 +138,7 @@ unsafe fn inner(stack: &mut SigStack) {
         stack.old_stack = unsafe { arch_pre(stack, area) };
 
         if (stack.sig_num - 1) / 32 == 1 && !targeted_thread_not_process {
-            stack.sig_code = area.tmp_rt_inf.code as u32;
+            stack.sig_code = area.tmp_rt_inf.code.cast_unsigned();
             (area.tmp_rt_inf.pid, area.tmp_rt_inf.uid)
         } else {
             stack.sig_code = 0; // TODO: SI_USER constant?

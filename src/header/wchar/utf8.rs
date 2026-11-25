@@ -73,14 +73,11 @@ pub unsafe fn mbrtowc(pwc: *mut wchar_t, s: *const c_char, n: usize, _ps: *mut m
 
 //It's guaranteed that we don't have any nullpointers here
 pub unsafe fn wcrtomb(s: *mut c_char, wc: wchar_t, _ps: *mut mbstate_t) -> usize {
-    let dc = char::from_u32(wc as u32);
-
-    if dc.is_none() {
+    let Some(c) = char::from_u32(wc as u32) else {
         platform::ERRNO.set(errno::EILSEQ);
         return (-1isize).cast_unsigned();
-    }
+    };
 
-    let c = dc.unwrap();
     let size = c.len_utf8();
     let slice = unsafe { slice::from_raw_parts_mut(s.cast::<u8>(), size) };
 

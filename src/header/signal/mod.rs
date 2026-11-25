@@ -365,15 +365,17 @@ pub unsafe extern "C" fn sigaction(
 /// occur.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sigaddset(set: *mut sigset_t, signo: c_int) -> c_int {
-    if signo <= 0 || signo as usize > NSIG.max(SIGRTMAX)
-    /* TODO */
-    {
-        platform::ERRNO.set(errno::EINVAL);
-        return -1;
-    }
-
-    if let Some(set) = unsafe { (set.cast::<SigSet>()).as_mut() } {
-        set.insert(signo as usize - 1); // 0-indexed usize, please!
+    match usize::try_from(signo) {
+        Ok(signo) if signo > 0 && signo <= NSIG.max(SIGRTMAX) => {
+            /* TODO */
+            if let Some(set) = unsafe { (set.cast::<SigSet>()).as_mut() } {
+                set.insert(signo - 1); // 0-indexed usize, please!
+            }
+        }
+        _ => {
+            platform::ERRNO.set(errno::EINVAL);
+            return -1;
+        }
     }
     0
 }
@@ -412,15 +414,17 @@ pub unsafe extern "C" fn sigaltstack(ss: *const stack_t, old_ss: *mut stack_t) -
 /// occur.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sigdelset(set: *mut sigset_t, signo: c_int) -> c_int {
-    if signo <= 0 || signo as usize > NSIG.max(SIGRTMAX)
-    /* TODO */
-    {
-        platform::ERRNO.set(errno::EINVAL);
-        return -1;
-    }
-
-    if let Some(set) = unsafe { (set.cast::<SigSet>()).as_mut() } {
-        set.remove(signo as usize - 1); // 0-indexed usize, please!
+    match usize::try_from(signo) {
+        Ok(signo) if signo > 0 && signo <= NSIG.max(SIGRTMAX) => {
+            /* TODO */
+            if let Some(set) = unsafe { (set.cast::<SigSet>()).as_mut() } {
+                set.remove(signo - 1); // 0-indexed usize, please!
+            }
+        }
+        _ => {
+            platform::ERRNO.set(errno::EINVAL);
+            return -1;
+        }
     }
     0
 }
@@ -556,17 +560,19 @@ pub extern "C" fn siginterrupt(sig: c_int, flag: c_int) -> c_int {
 /// occur.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sigismember(set: *const sigset_t, signo: c_int) -> c_int {
-    if signo <= 0 || signo as usize > NSIG.max(SIGRTMAX)
-    /* TODO */
-    {
-        platform::ERRNO.set(errno::EINVAL);
-        return -1;
-    }
-
-    if let Some(set) = unsafe { (set as *mut SigSet).as_mut() }
-        && set.contains(signo as usize - 1)
-    {
-        return 1;
+    match usize::try_from(signo) {
+        Ok(signo) if signo > 0 && signo <= NSIG.max(SIGRTMAX) => {
+            /* TODO */
+            if let Some(set) = unsafe { (set as *mut SigSet).as_mut() }
+                && set.contains(signo - 1)
+            {
+                return 1;
+            }
+        }
+        _ => {
+            platform::ERRNO.set(errno::EINVAL);
+            return -1;
+        }
     }
     0
 }
