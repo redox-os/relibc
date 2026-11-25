@@ -138,8 +138,8 @@ asmfunction!(__relibc_internal_fork_wrapper (usize) -> usize: ["
 
     sub rsp, 16
 
-    stmxcsr [rsp+16]
-    fnstcw [rsp+8]
+    stmxcsr [rsp+8]
+    fnstcw [rsp+0]
 
     // rdi: &ForkArgs
     // rsi: initial_rsp
@@ -158,8 +158,8 @@ asmfunction!(__relibc_internal_fork_ret: ["
 
     call {child_hook}
 
-    ldmxcsr [rsp + 16]
-    mov rcx, [rsp + 8]
+    ldmxcsr [rsp + 8]
+    fldcw [rsp + 0]
 
     xor rax, rax
 
