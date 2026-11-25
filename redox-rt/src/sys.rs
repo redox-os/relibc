@@ -365,9 +365,11 @@ impl WaitpidTarget {
         match raw {
             0 => Self::AnyGroupMember,
             -1 => Self::AnyChild,
-            1.. => Self::SingleProc { pid: raw as usize },
+            1.. => Self::SingleProc {
+                pid: raw.cast_unsigned(),
+            },
             ..-1 => Self::ProcGroup {
-                pgid: -raw as usize,
+                pgid: (-raw).cast_unsigned(),
             },
         }
     }

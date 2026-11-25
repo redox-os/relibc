@@ -273,12 +273,12 @@ pub unsafe extern "C" fn epoll_pwait(
     timeout: c_int,
     sigmask: *const sigset_t,
 ) -> c_int {
-    if maxevents <= 0 {
-        return Err(Errno(EINVAL)).or_minus_one_errno();
-    };
-    // TODO: use Out when possible
-    let event_buf = unsafe {
-        core::slice::from_raw_parts_mut(events.cast::<epoll_event>(), maxevents as usize)
+    let event_buf = match usize::try_from(maxevents) {
+        Ok(maxevents) if maxevents != 0 => {
+            // TODO: use Out when possible
+            unsafe { core::slice::from_raw_parts_mut(events.cast::<epoll_event>(), maxevents) }
+        }
+        _ => return Err(Errno(EINVAL)).or_minus_one_errno(),
     };
     trace_expr!(
         Sys::epoll_pwait(epfd, event_buf, timeout, unsafe { sigmask.as_ref() })
