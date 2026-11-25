@@ -19,3 +19,9 @@ pub struct DnsAnswer {
     pub ttl_b: u16,
     pub data: Vec<u8>,
 }
+
+impl DnsAnswer {
+    pub fn ttl(&self) -> u32 {
+        (u32::from(self.ttl_a) << 16) | u32::from(self.ttl_b)
+    }
+}
