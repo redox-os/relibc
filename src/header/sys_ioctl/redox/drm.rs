@@ -1,7 +1,8 @@
 use core::slice;
 
 use redox_ioctl::{IoctlData, drm::*};
-use syscall::flag::{F_SETFD, O_RDWR};
+use redox_protocols::protocol::F_SETFD;
+use syscall::flag::O_RDWR;
 
 use crate::{
     error::{Errno, Result},

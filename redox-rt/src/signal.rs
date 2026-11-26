@@ -308,18 +308,24 @@ unsafe fn inner_excp(stack: &mut SigStack) {
     let excp = syscall::Exception::unpack(fault_code, fault_addr);
 
     let (si_signo, si_code) = map_err_code(&excp);
+    let (Ok(si_signo_s), Ok(si_code_s)) = (
+        i32::try_from(si_signo.cast_signed()),
+        i32::try_from(si_code.cast_signed()),
+    ) else {
+        unreachable!()
+    };
 
     let sigaction = {
         let _guard = SIGACTIONS_LOCK.lock();
-        convert_old(&PROC_CONTROL_STRUCT.actions[si_signo as usize - 1])
+        convert_old(&PROC_CONTROL_STRUCT.actions[si_signo - 1])
     };
 
     if let SigactionKind::Handled { handler } = sigaction.kind {
         if sigaction.flags.contains(SigactionFlags::SIGINFO) {
             let mut info = SiginfoAbi {
-                si_signo,
+                si_signo: si_signo_s,
                 si_addr: excp.address as *mut (),
-                si_code,
+                si_code: si_code_s,
                 si_errno: 0,
                 si_pid: 0,
                 si_status: 0,
@@ -331,21 +337,20 @@ unsafe fn inner_excp(stack: &mut SigStack) {
                 unsafe { core::mem::transmute(handler) };
 
             siginfo_handler(
-                si_signo,
+                si_signo_s,
                 &raw mut info,
                 core::ptr::from_mut(stack).cast::<c_void>(),
             );
         } else if let Some(handler) = unsafe { handler.handler } {
-            handler(si_signo);
+            handler(si_signo_s);
         }
     } else {
-        let _ = sys_call(
+        #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
+        crash_dump(stack, excp, si_signo, si_code);
+        let _ = crate::sys::sys_call(
             current_proc_fd().as_raw_fd(),
             CallFlags::empty(),
-            &[
-                ProcCall::Exit as u64,
-                u64::from(si_signo.cast_unsigned()) << 8,
-            ],
+            &[ProcCall::Exit as u64, (si_signo as u64) << 8],
         );
         panic!()
     }
@@ -359,6 +364,29 @@ unsafe fn inner_excp(stack: &mut SigStack) {
     );
 }
 
+#[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
+fn crash_dump(stack: &mut SigStack, excp: syscall::Exception, si_signo: usize, si_code: usize) {
+    #[cfg(target_arch = "x86_64")]
+    let (pc, fp, sp) = (stack.regs.rip, stack.regs.rbp, stack.regs.rsp);
+    #[cfg(target_arch = "x86")]
+    let (pc, fp, sp) = (stack.regs.eip, stack.regs.ebp, stack.regs.esp);
+
+    let ctx = redox_protocols::protocol::CrashDumpContext {
+        pc,
+        fp,
+        sp,
+        fault_addr: excp.address,
+        si_signo: si_signo as u32,
+        si_code: si_code as u32,
+    };
+    let _ = crate::sys::sys_call_wo(
+        current_proc_fd().as_raw_fd(),
+        unsafe { plain::as_bytes(&ctx) },
+        CallFlags::empty(),
+        &[ProcCall::CrashDump as u64],
+    );
+}
+
 #[cfg(not(target_arch = "x86"))]
 pub(crate) unsafe extern "C" fn inner_excp_c(stack: usize) {
     unsafe { inner_excp(&mut *(stack as *mut SigStack)) }
@@ -366,6 +394,15 @@ pub(crate) unsafe extern "C" fn inner_excp_c(stack: usize) {
 #[cfg(target_arch = "x86")]
 pub(crate) unsafe extern "fastcall" fn inner_excp_fastcall(stack: usize) {
     unsafe { inner_excp(&mut *(stack as *mut SigStack)) }
+}
+
+pub fn set_rdebug(rdebug_addr: usize) -> Result<()> {
+    crate::sys::sys_call(
+        current_proc_fd().as_raw_fd(),
+        CallFlags::empty(),
+        &[ProcCall::RDebug as u64, rdebug_addr as u64],
+    )?;
+    Ok(())
 }
 
 pub fn get_sigmask() -> Result<u64> {
@@ -606,13 +643,13 @@ fn sigaction_inner(
     action.first.store(new_first, Ordering::Relaxed);
     action.user_data.store(mask, Ordering::Relaxed);
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    update_excp_stack_bitset(i32::from(signal), flags);
+    update_excp_stack_bitset(usize::from(signal), flags);
     Ok(())
 }
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-fn update_excp_stack_bitset(sig_num: i32, flags: SigactionFlags) {
-    use redox_protocols::flag::*;
+fn update_excp_stack_bitset(sig_num: usize, flags: SigactionFlags) {
+    use redox_protocols::protocol::*;
     let onstack = flags.contains(SigactionFlags::ONSTACK);
 
     // see map_err_code
