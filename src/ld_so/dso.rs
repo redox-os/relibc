@@ -392,6 +392,8 @@ pub struct DSO {
 
     /// Whether this DSO *and* its dependencies have been successfully loaded.
     is_ready: AtomicBool,
+    /// Whether this DSO have been loaded with [`Resolve::Now`].
+    is_resolved_now: AtomicBool,
 
     /// Is this DSO for ld.so?
     is_me: bool,
@@ -457,6 +459,7 @@ impl DSO {
             scope: spin::Once::new(),
             pie: true,
             is_ready: AtomicBool::new(false),
+            is_resolved_now: AtomicBool::new(false),
             is_me: true,
         };
 
@@ -526,6 +529,7 @@ impl DSO {
             dynamic,
             scope: spin::Once::new(),
             is_ready: AtomicBool::new(false),
+            is_resolved_now: AtomicBool::new(false),
             is_me: false,
         };
 
@@ -1430,9 +1434,16 @@ impl DSO {
         Ok(())
     }
 
-    fn lazy_relocate(&self, global_scope: &Scope, resolve: Resolve) -> object::Result<()> {
+    pub fn lazy_relocate(&self, global_scope: &Scope, resolve: Resolve) -> object::Result<()> {
+        if resolve == Resolve::Now && self.is_resolved_now.load(Ordering::Acquire) {
+            return Ok(());
+        }
+
         let Some(got) = self.got() else {
             assert_eq!(self.dynamic.jmprel, 0);
+            if resolve == Resolve::Now {
+                self.is_resolved_now.store(true, Ordering::Release);
+            }
             return Ok(());
         };
 
@@ -1514,6 +1525,10 @@ impl DSO {
                     )
                 }
             }
+        }
+
+        if resolve == Resolve::Now {
+            self.is_resolved_now.store(true, Ordering::Release);
         }
 
         Ok(())
