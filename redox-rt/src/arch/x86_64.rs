@@ -728,8 +728,8 @@ pub unsafe fn manually_enter_trampoline() {
 }
 
 /// map to `si_signo` and `si_code`.
-pub(crate) fn map_err_code(excp: &syscall::Exception) -> (i32, i32) {
-    use redox_protocols::flag::*;
+pub(crate) fn map_err_code(excp: &syscall::Exception) -> (usize, usize) {
+    use redox_protocols::protocol::*;
     match excp.kind {
         0  /* divide_by_zero */  => (SIGFPE, 1 /* todo */),
         3  /* breakpoint */  => (SIGTRAP, 1 /* TRAP_BRKPT */),
