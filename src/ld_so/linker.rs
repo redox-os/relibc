@@ -454,14 +454,7 @@ impl Linker {
             noload
         );
 
-        if noload && resolve == Resolve::Now {
-            // Do not perform lazy binding anymore.
-            // * Check if loaded with Resolve::Now and if so, early return.
-            // * If not, resolve all symbols now.
-            todo!("resolve symbols now!");
-        }
-
-        match name {
+        let object = match name {
             Some(name) => {
                 if let Some(id) = self.name_to_object_id_map.get(name) {
                     let obj = self.objects.get(id).unwrap();
@@ -509,7 +502,13 @@ impl Linker {
                 Some(obj) => Ok(obj.clone()),
                 None => Err(DlError::NotFound),
             },
+        }?;
+
+        if resolve == Resolve::Now || self.config.bind_now {
+            self.promote_bind_now(&object)?;
         }
+
+        Ok(object)
     }
 
     pub fn get_sym(&self, handle: Option<&DSO>, name: &str) -> Option<*mut c_void> {
@@ -1091,6 +1090,32 @@ impl Linker {
         }
 
         obj.run_init();
+    }
+
+    fn promote_bind_now(&self, root: &Arc<DSO>) -> Result<()> {
+        let global_scope = GLOBAL_SCOPE.read();
+
+        let promote_one = |dep: &Arc<DSO>| -> Result<()> {
+            dep.lazy_relocate(&global_scope, Resolve::Now)
+                .map_err(|_| DlError::Malformed)
+        };
+
+        match root.scope() {
+            Scope::Global { objs } => {
+                for weak in objs {
+                    if let Some(dep) = weak.upgrade() {
+                        promote_one(&dep)?;
+                    }
+                }
+            }
+            Scope::Local { objs, .. } => {
+                for dep in objs {
+                    promote_one(dep)?;
+                }
+            }
+        }
+
+        Ok(())
     }
 
     fn scope_debug(&self) {
