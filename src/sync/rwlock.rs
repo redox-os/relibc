@@ -45,6 +45,11 @@ impl InnerRwLock {
         };
         Ok(relative)
     }
+    /// # Errors
+    ///
+    /// - `EINVAL` if `deadline` is invalid.
+    /// - `ETIMEDOUT` or `ENOMEM` if failed to convert `timespec` to monotonic.
+    /// - `ETIMEDOUT` if `futex_wait()` timed out.
     pub fn acquire_write_lock(
         &self,
         deadline: Option<(&timespec, clockid_t)>,
@@ -91,6 +96,11 @@ impl InnerRwLock {
 
         Ok(())
     }
+    /// # Errors
+    ///
+    /// - `EINVAL` if `deadline` is invalid.
+    /// - `ETIMEDOUT` or `ENOMEM` if failed to convert `timespec` to monotonic.
+    /// - `ETIMEDOUT` if `futex_wait()` timed out.
     pub fn acquire_read_lock(&self, deadline: Option<(&timespec, clockid_t)>) -> Result<(), Errno> {
         let relative = Self::translate_timeout(deadline)?;
         while let Err(old) = self.try_acquire_read_lock() {

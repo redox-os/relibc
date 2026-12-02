@@ -946,6 +946,12 @@ const fn blank_tm() -> tm {
     }
 }
 
+/// Convert a `timespec` from realtime to monotonic.
+///
+/// # Errors
+///
+/// - `ETIMEDOUT` if calculating delta between `abstime` and realtime fails.
+/// - `ENOMEM` if calculating relative between monotonic and delta fails.
 pub(crate) fn timespec_realtime_to_monotonic(abstime: &timespec) -> Result<timespec, Errno> {
     let mut realtime = timespec::default();
     unsafe { clock_gettime(CLOCK_REALTIME, &raw mut realtime) };
