@@ -21,6 +21,7 @@ pub struct Semaphore {
 }
 
 impl Semaphore {
+    /// Create a new `Semaphore` with initial value `value`.
     pub const fn new(value: c_uint) -> Self {
         Self {
             count: AtomicU32::new(value),

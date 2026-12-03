@@ -16,7 +16,12 @@ pub struct timespec {
 impl timespec {
     // TODO: Write test
 
-    /// similar logic with timeradd
+    /// Add one `timepec` to another.
+    ///
+    /// Returns `None` upon overflow or if the delta from addition results in a
+    /// negative number for `.tv_sec` or `.tv_nsec`.
+    ///
+    /// Similar logic with timeradd.
     pub fn add(base: &timespec, interval: &timespec) -> Option<timespec> {
         let delta_sec = base.tv_sec.checked_add(interval.tv_sec)?;
         let delta_nsec = base.tv_nsec.checked_add(interval.tv_nsec)?;
@@ -30,7 +35,12 @@ impl timespec {
             tv_nsec: delta_nsec % NANOSECONDS,
         })
     }
-    /// similar logic with timersub
+    /// Subtract one `timespec` from another.
+    ///
+    /// Returns `None` upon overflow or if output of `timespec.tv_sec` is a
+    /// negative number.
+    ///
+    /// Similar logic with timersub.
     pub fn subtract(later: &timespec, earlier: &timespec) -> Option<timespec> {
         let delta_sec = later.tv_sec.checked_sub(earlier.tv_sec)?;
         let delta_nsec = later.tv_nsec.checked_sub(earlier.tv_nsec)?;
