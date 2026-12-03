@@ -85,7 +85,8 @@ impl<'a> Deref for Buffer<'a> {
         match self {
             Buffer::Borrowed(inner) => inner,
             Buffer::Owned(Some(inner)) => inner.borrow(),
-            _ => &[],
+            Buffer::Unbuffered => panic!("unbuffered"),
+            Buffer::Owned(None) => panic!("uninitialised buffer"),
         }
     }
 }
@@ -95,7 +96,8 @@ impl<'a> DerefMut for Buffer<'a> {
         match self {
             Buffer::Borrowed(inner) => inner,
             Buffer::Owned(Some(inner)) => inner.borrow_mut(),
-            _ => &mut [],
+            Buffer::Unbuffered => panic!("unbuffered"),
+            Buffer::Owned(None) => panic!("uninitialised buffer"),
         }
     }
 }
@@ -255,6 +257,12 @@ impl Read for FILE {
             return Ok(unget_read_size);
         }
 
+        if self.is_unbuffered() {
+            let n = self.file.read(out)?;
+            self.consume(n);
+            return Ok(n);
+        }
+
         let len = {
             let buf = self.fill_buf()?;
             let len = buf.len().min(out.len());
@@ -268,6 +276,9 @@ impl Read for FILE {
 }
 
 impl BufRead for FILE {
+    /// # Panics
+    ///
+    /// Panics if the file is in unbuffered mode.
     fn fill_buf(&mut self) -> io::Result<&[u8]> {
         if let Some(vec) = self.read_buf.need_init() {
             *vec = vec![0; BUFSIZ_USIZE];
@@ -327,6 +338,10 @@ impl WriteByte for FILE {
 }
 
 impl FILE {
+    pub fn is_unbuffered(&self) -> bool {
+        matches!(self.read_buf, Buffer::Unbuffered)
+    }
+
     pub fn lock(&mut self) -> LockGuard<'_> {
         unsafe {
             flockfile(self);
@@ -617,7 +632,17 @@ pub unsafe extern "C" fn fgets(
         }
 
         // TODO: When NLL is a thing, this block can be flattened out
-        let (read, exit) = {
+        let (read, exit) = if stream.is_unbuffered() {
+            let mut ch = [0u8];
+            match stream.file.read(&mut ch) {
+                Ok(0) | Err(_) => return ptr::null_mut(),
+                _ => (),
+            }
+            let ch = ch[0];
+            wrote = true;
+            unsafe { *out.cast::<u8>() = ch };
+            (1, ch == b'\n')
+        } else {
             let Ok(buf) = stream.fill_buf() else {
                 return ptr::null_mut();
             };
