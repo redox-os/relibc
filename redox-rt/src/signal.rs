@@ -168,6 +168,7 @@ unsafe fn inner(stack: &mut SigStack) {
     };
     let shall_restart = sigaction.flags.contains(SigactionFlags::RESTART);
     let sig = (stack.sig_num & 0x3f) as u8;
+    let si_signo = usize::from(sig);
 
     let handler = match sigaction.kind {
         // TODO: Since sigaction may be called while procmgr is checking the IGNORED bit, it is
@@ -182,14 +183,24 @@ unsafe fn inner(stack: &mut SigStack) {
         // _ if sigaction.flags.contains(SigactionFlags::IGNORED) => {
         //     panic!("ctl2 {:#x?} signal {}", os.control, stack.sig_num)
         // }
-        SigactionKind::Default if usize::from(sig) == SIGCONT => SignalHandler { handler: None },
+        SigactionKind::Default if si_signo == SIGCONT => SignalHandler { handler: None },
         SigactionKind::Default => {
+            #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
+            {
+                use redox_protocols::protocol::*;
+                if matches!(
+                    si_signo,
+                    SIGFPE | SIGTRAP | SIGILL | SIGSEGV | SIGBUS | SIGABRT
+                ) {
+                    crash_dump(stack, 0, si_signo, stack.sig_code as usize);
+                }
+            }
             let _ = sys_call(
                 current_proc_fd().as_raw_fd(),
                 CallFlags::empty(),
                 &[ProcCall::Exit as u64, u64::from(sig) << 8],
             );
-            panic!()
+            unreachable!()
         }
         SigactionKind::Handled { handler } => handler,
     };
@@ -346,7 +357,7 @@ unsafe fn inner_excp(stack: &mut SigStack) {
         }
     } else {
         #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
-        crash_dump(stack, excp, si_signo, si_code);
+        crash_dump(stack, excp.address, si_signo, si_code);
         let _ = crate::sys::sys_call(
             current_proc_fd().as_raw_fd(),
             CallFlags::empty(),
@@ -365,7 +376,7 @@ unsafe fn inner_excp(stack: &mut SigStack) {
 }
 
 #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
-fn crash_dump(stack: &mut SigStack, excp: syscall::Exception, si_signo: usize, si_code: usize) {
+fn crash_dump(stack: &mut SigStack, fault_addr: usize, si_signo: usize, si_code: usize) {
     #[cfg(target_arch = "x86_64")]
     let (pc, fp, sp) = (stack.regs.rip, stack.regs.rbp, stack.regs.rsp);
     #[cfg(target_arch = "x86")]
@@ -375,7 +386,7 @@ fn crash_dump(stack: &mut SigStack, excp: syscall::Exception, si_signo: usize, s
         pc,
         fp,
         sp,
-        fault_addr: excp.address,
+        fault_addr,
         si_signo: si_signo as u32,
         si_code: si_code as u32,
     };
