@@ -357,7 +357,7 @@ pub trait Pal {
         Self::openat(AT_FDCWD, path, oflag, mode)
     }
 
-    /// Platform implementation of `openat()` (TODO) from [`fcntl.h`](crate::header::fcntl).
+    /// Platform implementation of [`openat()`](crate::header::fcntl::openat) from [`fcntl.h`](crate::header::fcntl).
     fn openat(dirfd: c_int, path: CStr, oflag: c_int, mode: mode_t) -> Result<c_int>;
 
     /// Platform implementation of [`pipe2()`](crate::header::unistd::pipe2) from [`unistd.h`](crate::header::unistd).

@@ -368,7 +368,7 @@ impl Drop for MemoryMapHandle {
     }
 }
 
-/// Use to represent a library as well as all the symbols that is loaded withen it.
+/// Use to represent a library as well as all the symbols that is loaded within it.
 pub struct DSO {
     pub name: String,
     pub path_c: CString,
@@ -401,7 +401,7 @@ pub struct DSO {
 
 impl DSO {
     #[expect(clippy::not_unsafe_ptr_arg_deref, reason = "see FIXME note")]
-    #[expect(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "all required")]
     pub fn from_raw(
         base: *const u8,
         dyns: &[Dyn],
@@ -466,7 +466,12 @@ impl DSO {
         (dso, tcb_master)
     }
 
-    #[expect(clippy::too_many_arguments)]
+    /// # Errors
+    ///
+    /// - `data` failed to parse as raw ELF file data.
+    /// - `path` failed to parse as a `CString`.
+    /// - mmap and copying failed.
+    #[expect(clippy::too_many_arguments, reason = "all required")]
     pub fn new(
         path: &str,
         data: &[u8],

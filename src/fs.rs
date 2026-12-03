@@ -23,6 +23,7 @@ pub struct File {
 }
 
 impl File {
+    /// Creates a new `File` type.
     pub const fn new(fd: c_int) -> Self {
         Self {
             fd,
