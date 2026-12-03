@@ -52,6 +52,8 @@ pub const DT_WHT: c_int = 14;
 const INITIAL_BUFSIZE: usize = 512;
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/dirent.h.html>.
+///
+/// A type representing a directory stream.
 // No repr(C) needed, as this is a completely opaque struct. Being accessed as a pointer, in C it's
 // just defined as `struct DIR`.
 pub struct DIR {
@@ -63,6 +65,11 @@ pub struct DIR {
     opaque_offset: u64,
 }
 impl DIR {
+    /// Create a new `DIR` from a `CStr`.
+    ///
+    /// # Errors
+    ///
+    /// See [`File::open()`](crate::fs::File::open).
     pub fn new(path: CStr) -> Result<Box<Self>, Errno> {
         Ok(Box::new(Self {
             file: File::open(

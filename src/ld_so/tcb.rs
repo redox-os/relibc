@@ -59,9 +59,9 @@ pub struct Tcb {
     /// Underlying pthread_t struct, pthread_self() returns &self.pthread
     pub pthread: Pthread,
 
-    // Dynamic TLS Vector
+    /// Dynamic TLS Vector
     pub dtv_ptr: *mut *mut u8,
-    // Number of DTV entries.
+    /// Number of DTV entries.
     pub dtv_len: usize,
 }
 
@@ -76,6 +76,10 @@ impl Tcb {
     /// Create a new TCB
     ///
     /// `size` is the size of the TLS in bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if unable to `mmap()` TCB and TLS.
     #[expect(unsafe_op_in_unsafe_fn)]
     pub unsafe fn new(size: usize) -> Result<&'static mut Self, DlError> {
         let page_size = Sys::getpagesize();

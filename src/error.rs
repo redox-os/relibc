@@ -8,6 +8,7 @@ use crate::{header::errno::STR_ERROR, platform::types::c_int};
 pub struct Errno(pub c_int);
 
 impl Errno {
+    /// Sets the global `ERRNO` variable and returns `Errno`.
     pub fn sync(self) -> Self {
         crate::platform::ERRNO.set(self.0);
         self
