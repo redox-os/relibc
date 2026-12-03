@@ -17,7 +17,7 @@ use crate::{
     c_str::CStr,
     ld_so::{
         dso::DSO,
-        linker::{DlError, Resolve, ScopeKind},
+        linker::{DlError, Linker, Resolve, ScopeKind},
         tcb::Tcb,
     },
     platform::types::{c_char, c_int, c_void},
@@ -141,10 +141,18 @@ pub unsafe extern "C" fn dlopen(cfilename: *const c_char, flags: c_int) -> *mut 
         return ptr::null_mut();
     }
 
-    let mut linker = unsafe { (*tcb.linker_ptr).lock() };
+    let result = {
+        let mut linker = unsafe { (*tcb.linker_ptr).lock() };
+        linker.load_library(filename, resolve, scope, noload)
+    };
 
-    match linker.load_library(filename, resolve, scope, noload) {
-        Ok(handle) => Arc::into_raw(handle).cast::<c_void>().cast_mut(),
+    match result {
+        Ok((handle, new_objects)) => {
+            for obj in new_objects {
+                Linker::run_init(&obj);
+            }
+            Arc::into_raw(handle).cast::<c_void>().cast_mut()
+        }
         Err(error) => {
             set_last_error(error);
             ptr::null_mut()
