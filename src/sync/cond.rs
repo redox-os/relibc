@@ -4,7 +4,7 @@ use crate::{
     error::Errno,
     header::{
         errno::{EINVAL, ETIMEDOUT},
-        pthread::{PTHREAD_PROCESS_PRIVATE, RlctMutex},
+        pthread::{PTHREAD_PROCESS_PRIVATE, PTHREAD_PROCESS_SHARED, RlctMutex},
         time::{CLOCK_MONOTONIC, CLOCK_REALTIME, timespec, timespec_realtime_to_monotonic},
     },
     platform::types::clockid_t,
@@ -48,10 +48,27 @@ impl Cond {
             prev: AtomicUint::new(0),
         }
     }
+    pub fn with_attr(attr: CondAttr) -> Result<Self> {
+        let clock = match attr.clock {
+            CLOCK_REALTIME => 0,
+            CLOCK_MONOTONIC => 1,
+            _ => return Err(Errno(EINVAL)),
+        };
+        let pshared = match attr.pshared {
+            PTHREAD_PROCESS_PRIVATE => 0,
+            PTHREAD_PROCESS_SHARED => 2,
+            _ => return Err(Errno(EINVAL)),
+        };
+        Ok(Self {
+            cur: AtomicUint::new(clock | pshared),
+            prev: AtomicUint::new(clock | pshared),
+        })
+    }
     fn wake(&self, count: i32) -> Result<(), Errno> {
-        // This is formally correct as long as we don't have more than u32::MAX threads.
+        // This is formally correct as long as we don't have more than u32::MAX/4 threads.
+        // Add by 4 because the first two bits used for clock and pshared.
         let prev = self.prev.load(Ordering::Relaxed);
-        self.cur.store(prev.wrapping_add(1), Ordering::Relaxed);
+        self.cur.store(prev.wrapping_add(4), Ordering::Relaxed);
 
         crate::sync::futex_wake(&self.cur, count);
         Ok(())
@@ -79,8 +96,12 @@ impl Cond {
         self.wait_inner(mutex, Some(&relative))
     }
     pub fn timedwait(&self, mutex: &RlctMutex, timeout: &timespec) -> Result<(), Errno> {
-        // TODO: The clock can be other than CLOCK_REALTIME depends on CondAttr
-        self.clockwait(mutex, timeout, CLOCK_REALTIME)
+        let clock_id = if self.cur.load(Ordering::Relaxed) & 1 != 0 {
+            CLOCK_MONOTONIC
+        } else {
+            CLOCK_REALTIME
+        };
+        self.clockwait(mutex, timeout, clock_id)
     }
     fn wait_inner(&self, mutex: &RlctMutex, timeout: Option<&timespec>) -> Result<(), Errno> {
         self.wait_inner_generic(|| mutex.unlock(), || mutex.lock(), timeout)
