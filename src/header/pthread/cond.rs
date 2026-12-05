@@ -3,7 +3,7 @@
 use crate::{
     header::{
         pthread::{PTHREAD_PROCESS_PRIVATE, PTHREAD_PROCESS_SHARED, RlctMutex, e},
-        time::{CLOCK_REALTIME, timespec},
+        time::timespec,
     },
     platform::types::{c_int, clockid_t, pthread_cond_t, pthread_condattr_t, pthread_mutex_t},
 };
@@ -78,12 +78,12 @@ pub unsafe extern "C" fn pthread_cond_init(
         .copied()
         .unwrap_or_default();
 
-    if attr.clock != CLOCK_REALTIME {
-        // As monotonic clock always smaller than realtime clock, this always result in instant timeout.
-        todo_skip!(0, "pthread_cond_init with monotonic clock");
-    }
+    let val = match RlctCond::with_attr(attr) {
+        Ok(cond) => cond,
+        Err(e) => return e.0,
+    };
 
-    unsafe { cond.cast::<RlctCond>().write(RlctCond::new()) };
+    unsafe { cond.cast::<RlctCond>().write(val) };
 
     0
 }
