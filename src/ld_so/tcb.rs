@@ -28,6 +28,7 @@ pub struct Master {
     pub segment_size: usize,
     /// Offset in TLS to copy initial data to
     pub offset: usize,
+    pub dlopened: bool,
 }
 
 impl Master {
@@ -158,7 +159,7 @@ impl Tcb {
             && let Some(masters) = self.masters()
         {
             for (i, master) in masters.iter().skip(self.num_copied_masters).enumerate() {
-                if master.image_size == 0 {
+                if master.dlopened || master.image_size == 0 {
                     continue;
                 }
 
@@ -232,9 +233,13 @@ impl Tcb {
         if self.dtv_ptr.is_null() {
             let mut dtv = vec![ptr::null_mut(); n];
 
-            if let Some(masters) = self.masters() {
+            if let Some(masters) = self.masters()
+                && let Some(tls) = unsafe { self.tls() }
+            {
                 for (i, master) in masters.iter().enumerate() {
-                    let tls = unsafe { self.tls().unwrap() };
+                    if master.dlopened {
+                        continue;
+                    }
                     let offset = if cfg!(any(target_arch = "x86", target_arch = "x86_64")) {
                         // x86{_64} TLS layout is backwards
                         self.tls_len - master.offset
