@@ -1,4 +1,5 @@
 use alloc::{
+    borrow::ToOwned,
     collections::BTreeMap,
     string::{String, ToString},
     sync::{Arc, Weak},
@@ -26,12 +27,12 @@ use crate::{
         dso::{Dyn, ElfFile, MemoryMapHandle, SymbolBinding},
         file::{MmapFile, StatFile},
     },
-    platform::{
-        Pal, Sys,
-        types::{c_int, c_void},
-    },
+    platform::types::{c_int, c_void},
     sync::rwlock::RwLock,
 };
+
+#[cfg(target_os = "redox")]
+use crate::platform::{Pal, Sys};
 
 #[cfg(not(target_arch = "x86"))]
 use crate::{ld_so::dso::resolve_sym, platform::types::c_uint};
@@ -385,9 +386,7 @@ impl Linker {
 
         let (object, new_objects) = match name {
             Some(name) => {
-                if let Some(id) = self.name_to_object_id_map.get(name) {
-                    let obj = self.objects.get(id).unwrap();
-
+                if let Some(obj) = self.name_to_object(name) {
                     // We may be upgrading the object from a local scope to the
                     // global scope.
                     if scope == ScopeKind::Global {
@@ -545,10 +544,8 @@ impl Linker {
 
             let _ = self.objects.remove(&obj.id).unwrap();
             for dep in obj.dependencies() {
-                if let Some(name) = self.name_to_object_id_map.get(*dep)
-                    && let Some(object_name) = self.objects.get(name)
-                {
-                    self.unload(object_name.clone());
+                if let Some(name) = self.name_to_object(dep) {
+                    self.unload(name.clone());
                 }
             }
             self.name_to_object_id_map.remove(&obj.name);
@@ -557,6 +554,12 @@ impl Linker {
         }
 
         // obj is dropped here.
+    }
+
+    pub fn name_to_object(&self, key: &str) -> Option<&Arc<DSO>> {
+        self.name_to_object_id_map
+            .get(key)
+            .and_then(|id| self.objects.get(id))
     }
 
     pub fn fini(&self) {
@@ -779,28 +782,11 @@ impl Linker {
         dependent_scope: Option<&mut Scope>,
         scope_kind: ScopeKind,
     ) -> Result<Arc<DSO>> {
-        // fixme: double lookup slow
-        if let Some(id) = self.name_to_object_id_map.get(name) {
-            if let Some(obj) = self.objects.get(id) {
-                if let Some(scope) = dependent_scope {
-                    scope.add(obj);
-                    if scope_kind == ScopeKind::Global {
-                        GLOBAL_SCOPE.write().add(obj);
-                    }
-                } else if scope_kind == ScopeKind::Global {
-                    GLOBAL_SCOPE.write().add(obj);
-                }
-                return Ok(obj.clone());
-            }
-        } else if let Some(obj) = new_objects.iter().find(|o| o.name == name) {
-            if let Some(scope) = dependent_scope {
-                scope.add(obj);
-                if scope_kind == ScopeKind::Global {
-                    GLOBAL_SCOPE.write().add(obj);
-                }
-            } else if scope_kind == ScopeKind::Global {
-                GLOBAL_SCOPE.write().add(obj);
-            }
+        if let Some(obj) = self
+            .name_to_object(name)
+            .or_else(|| new_objects.iter().find(|o| o.name == name))
+        {
+            Self::add_to_scope(obj, dependent_scope, scope_kind);
             return Ok(obj.clone());
         }
 
@@ -838,14 +824,7 @@ impl Linker {
             objects_data.push(None);
             new_objects.push(obj.clone());
 
-            if let Some(dependent_scope) = dependent_scope {
-                match scope_kind {
-                    ScopeKind::Local => dependent_scope.add(&obj),
-                    ScopeKind::Global => GLOBAL_SCOPE.write().add(&obj),
-                }
-            } else if let ScopeKind::Global = scope_kind {
-                GLOBAL_SCOPE.write().add(&obj);
-            }
+            Self::add_to_scope(&obj, dependent_scope, scope_kind);
 
             let mut scope = Scope::local();
             scope.set_owner(Arc::downgrade(&obj));
@@ -855,7 +834,23 @@ impl Linker {
         }
 
         let (path, stat) = self.search_object(name, parent_runpath)?;
+        let dev_ino = stat.dev_ino();
         let file = self.read_file(&path, stat)?;
+
+        if let Some(obj) = self
+            .objects
+            .values()
+            .chain(new_objects.iter())
+            .find(|o| o.dev_ino == Some(dev_ino))
+            .cloned()
+        {
+            if self.objects.contains_key(&obj.id) {
+                self.name_to_object_id_map.insert(name.to_owned(), obj.id);
+            }
+            Self::add_to_scope(&obj, dependent_scope, scope_kind);
+            return Ok(obj);
+        }
+
         let (obj, tcb_master, elf) = DSO::new(
             path,
             file.data(),
@@ -866,6 +861,7 @@ impl Linker {
             self.next_tls_module_id,
             // Ensure TLS is aligned to 16 bytes for SSE
             self.tls_size.next_multiple_of(16),
+            dev_ino,
         )
         .map_err(|err| {
             if debug {
@@ -901,14 +897,7 @@ impl Linker {
         let obj = Arc::new(obj);
         let mut scope = Scope::local();
 
-        if let Some(dependent_scope) = dependent_scope {
-            dependent_scope.add(&obj);
-            if scope_kind == ScopeKind::Global {
-                GLOBAL_SCOPE.write().add(&obj);
-            }
-        } else if let ScopeKind::Global = scope_kind {
-            GLOBAL_SCOPE.write().add(&obj);
-        }
+        Self::add_to_scope(&obj, dependent_scope, scope_kind);
 
         for dep_name in obj.dependencies() {
             self.load_objects_recursive(
@@ -931,6 +920,15 @@ impl Linker {
         obj.scope.call_once(|| scope);
 
         Ok(obj)
+    }
+
+    fn add_to_scope(obj: &Arc<DSO>, dependent_scope: Option<&mut Scope>, scope_kind: ScopeKind) {
+        if let Some(scope) = dependent_scope {
+            scope.add(obj);
+        }
+        if scope_kind == ScopeKind::Global {
+            GLOBAL_SCOPE.write().add(obj);
+        }
     }
 
     fn search_object(
