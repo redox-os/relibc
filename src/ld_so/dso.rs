@@ -474,7 +474,7 @@ impl DSO {
     /// - mmap and copying failed.
     #[expect(clippy::too_many_arguments, reason = "all required")]
     pub fn new(
-        path: &str,
+        path_c: CString,
         data: &[u8],
         base_addr: Option<usize>,
         dlopened: bool,
@@ -485,7 +485,7 @@ impl DSO {
     ) -> Result<(DSO, Option<Master>, Vec<ProgramHeader>), String> {
         let elf = ElfFile::parse(data).map_err(|err| err.to_string())?;
 
-        let path_c = CString::new(path).map_err(|err| err.to_string())?;
+        let path = path_c.to_str().map_err(|err| err.to_string())?;
         let path_cc = CStr::borrow(&path_c);
         let (mmap, link_guard, tcb_master, dynamic) =
             DSO::mmap_and_copy(path, &path_cc, &elf, data, base_addr, tls_offset, dlopened)?;

@@ -14,11 +14,15 @@ const PATH_SEPARATOR: u8 = b':';
 impl<'a> PathSearchIter<'a> {
     /// Construct a new PATH parser.
     /// Safety: file must have no slashes
-    pub fn new(file_bytes: &'a [u8], path_env: &'a CStr) -> Self {
+    pub fn from_bytes(file_bytes: &'a [u8], path_bytes: &'a [u8]) -> Self {
         Self {
             file_bytes,
-            path_splits: path_env.to_bytes().split(|&b| b == PATH_SEPARATOR),
+            path_splits: path_bytes.split(|&b| b == PATH_SEPARATOR),
         }
+    }
+
+    pub fn new(file_bytes: &'a [u8], path_env: &'a CStr) -> Self {
+        Self::from_bytes(file_bytes, path_env.to_bytes())
     }
 }
 
