@@ -115,10 +115,6 @@ static INIT_ARRAY: [extern "C" fn(); 1] = [init_array];
 
 static mut INIT_COMPLETE: bool = false;
 
-#[used]
-#[unsafe(no_mangle)]
-static mut __relibc_init_environ: *mut *mut c_char = ptr::null_mut();
-
 extern "C" fn init_array() {
     // The thing is that we cannot guarantee if
     // init_array runs first or if relibc_start runs first
@@ -130,15 +126,24 @@ extern "C" fn init_array() {
     }
 
     unsafe {
-        if platform::environ.is_null() {
-            platform::environ = __relibc_init_environ;
-        }
-    }
-
-    unsafe {
         crate::pthread::init();
         INIT_COMPLETE = true
     }
+}
+
+pub(crate) unsafe fn init_argv_and_environ(sp: &Stack) {
+    let argv = sp.argv_with_last_null();
+    unsafe { platform::inner_argv.unsafe_set(copy_string_array(argv)) };
+    unsafe { platform::argv = platform::inner_argv.unsafe_mut().as_mut_ptr() };
+
+    if let Some(&arg) = unsafe { platform::inner_argv.unsafe_ref() }.first() {
+        unsafe { platform::program_invocation_name = arg };
+        unsafe { platform::program_invocation_short_name = libgen::basename(arg) };
+    }
+
+    let envp = sp.envp_with_last_null();
+    unsafe { platform::OUR_ENVIRON.unsafe_set(copy_string_array(envp)) };
+    unsafe { platform::environ = platform::OUR_ENVIRON.unsafe_mut().as_mut_ptr() };
 }
 
 #[inline(never)]
@@ -213,27 +218,11 @@ pub unsafe extern "C" fn relibc_start_v1(
         false
     };
 
-    // Set up argc and argv
     let argc = sp.argc();
-    let argv = sp.argv_with_last_null();
-    unsafe { platform::inner_argv.unsafe_set(copy_string_array(argv)) };
-    unsafe { platform::argv = platform::inner_argv.unsafe_mut().as_mut_ptr() };
-    // Special code for program_invocation_name and program_invocation_short_name
-    if let Some(arg) = unsafe { platform::inner_argv.unsafe_ref() }.first() {
-        unsafe { platform::program_invocation_name = *arg };
-        unsafe { platform::program_invocation_short_name = libgen::basename(*arg) };
-    }
-    // We check for NULL here since ld.so might already have initialized it for us, and we don't
-    // want to overwrite it if constructors in .init_array of dependency libraries have called
-    // setenv.
     let envp = sp.envp_with_last_null();
-    if unsafe { platform::environ }.is_null() {
-        unsafe { platform::OUR_ENVIRON.unsafe_set(copy_string_array(envp)) };
-        unsafe { platform::environ = platform::OUR_ENVIRON.unsafe_mut().as_mut_ptr() };
-    }
-
-    let auxvs = unsafe { get_auxvs(sp.auxv().cast()) };
     if !is_dynamically_linked {
+        unsafe { init_argv_and_environ(sp) };
+        let auxvs = unsafe { get_auxvs(sp.auxv().cast()) };
         unsafe { crate::platform::init(auxvs) };
         init_array();
         if unsafe { crate::platform::logger::init().is_err() } {

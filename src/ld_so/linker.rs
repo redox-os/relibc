@@ -423,7 +423,11 @@ impl Linker {
         }
     }
 
-    pub fn load_program(&mut self, path: &str, base_addr: Option<usize>) -> Result<usize> {
+    pub fn load_program(
+        &mut self,
+        path: &str,
+        base_addr: Option<usize>,
+    ) -> Result<(usize, Vec<Arc<DSO>>)> {
         let (dso, new_objects) = self.load_object(
             path,
             None,
@@ -436,10 +440,7 @@ impl Linker {
             },
             ScopeKind::Global,
         )?;
-        for obj in new_objects {
-            Self::run_init(&obj);
-        }
-        Ok(dso.entry_point)
+        Ok((dso.entry_point, new_objects))
     }
 
     pub fn load_library(
@@ -1076,21 +1077,6 @@ impl Linker {
         };
 
         Ok(file)
-    }
-
-    pub fn run_init(obj: &DSO) {
-        use crate::platform::{self, types::c_char};
-
-        if let Some((symbol, SymbolBinding::Global)) = obj.get_sym("__relibc_init_environ") {
-            unsafe {
-                symbol
-                    .as_ptr()
-                    .cast::<*mut *mut c_char>()
-                    .write(platform::environ);
-            }
-        }
-
-        obj.run_init();
     }
 
     fn promote_bind_now(&self, root: &Arc<DSO>) -> Result<()> {

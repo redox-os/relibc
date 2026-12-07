@@ -17,7 +17,7 @@ use crate::{
     c_str::CStr,
     ld_so::{
         dso::DSO,
-        linker::{DlError, Linker, Resolve, ScopeKind},
+        linker::{DlError, Resolve, ScopeKind},
         tcb::Tcb,
     },
     platform::types::{c_char, c_int, c_void},
@@ -149,7 +149,7 @@ pub unsafe extern "C" fn dlopen(cfilename: *const c_char, flags: c_int) -> *mut 
     match result {
         Ok((handle, new_objects)) => {
             for obj in new_objects {
-                Linker::run_init(&obj);
+                obj.run_init();
             }
             Arc::into_raw(handle).cast::<c_void>().cast_mut()
         }
