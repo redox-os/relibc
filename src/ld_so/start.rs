@@ -2,13 +2,7 @@
 
 use core::slice;
 
-use alloc::{
-    borrow::{Cow, ToOwned},
-    boxed::Box,
-    collections::BTreeMap,
-    string::String,
-    vec::Vec,
-};
+use alloc::{borrow::ToOwned, boxed::Box, collections::BTreeMap, string::String, vec::Vec};
 use object::{
     NativeEndian, elf,
     read::elf::{Dyn as _, FileHeader as _, ProgramHeader as _},
@@ -25,6 +19,7 @@ use crate::{
             DT_RELR, DT_RELRENT, DT_RELRSZ, Dyn, FileHeader, ProgramHeader, Rel, Rela, Relocation,
             RelocationKind, Relr, apply_relr,
         },
+        file::resolve_path_name,
         linker::{DebugFlags, Me},
     },
     platform::{auxv_iter, get_auxvs, logger::RELIBC_LOG_ENV_VAR_STR, types::c_char},
@@ -33,8 +28,6 @@ use crate::{
 };
 
 use super::{
-    PATH_SEP,
-    access::accessible,
     debug::_r_debug,
     linker::{Config, Linker},
     tcb::Tcb,
@@ -118,28 +111,6 @@ unsafe fn adjust_stack(sp: &mut Stack) {
         }
     }
     sp.set_argc(sp.argc() - 1);
-}
-
-fn resolve_path_name<'a>(
-    name_or_path: &'a str,
-    envs: &BTreeMap<String, String>,
-) -> Option<(Cow<'a, str>, &'a str)> {
-    match name_or_path.rsplit_once('/') {
-        Some((_, file_name)) => {
-            if accessible(name_or_path, unistd::F_OK).is_ok() {
-                return Some((name_or_path.into(), file_name));
-            }
-        }
-        None => {
-            for part in envs.get("PATH")?.split(PATH_SEP) {
-                let path = format!("{}/{}", part, name_or_path);
-                if accessible(&path, unistd::F_OK).is_ok() {
-                    return Some((path.into(), name_or_path));
-                }
-            }
-        }
-    }
-    None
 }
 
 /*
@@ -511,7 +482,7 @@ fn stage2(
         crate::platform::init_inner(auxv);
     }
 
-    let Some((path, _name)) = resolve_path_name(&name_or_path, &envs) else {
+    let Some(path) = resolve_path_name(&name_or_path, &envs) else {
         eprintln!("[ld.so]: failed to locate '{name_or_path}'");
         unistd::_exit(1);
     };

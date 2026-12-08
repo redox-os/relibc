@@ -20,9 +20,9 @@ use crate::{
 
 pub const PATH_SEP: char = ':';
 
-mod access;
 pub mod debug;
 pub mod dso;
+pub mod file;
 pub mod linker;
 pub mod start;
 pub mod tcb;
