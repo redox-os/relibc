@@ -1256,6 +1256,17 @@ impl Pal for Sys {
         Ok(())
     }
 
+    fn self_exe(out: &mut [u8]) -> Result<usize> {
+        let fd = Self::open(
+            c"/scheme/sys/exe".into(),
+            fcntl::O_RDONLY | fcntl::O_CLOEXEC,
+            0,
+        )?;
+        let res = Self::read(fd, out);
+        let _ = Self::close(fd);
+        res
+    }
+
     unsafe fn setgroups(size: size_t, list: *const gid_t) -> Result<()> {
         // TODO
         todo_skip!(0, "setgroups({}, {:p}): not implemented", size, list);

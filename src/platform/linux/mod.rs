@@ -790,6 +790,10 @@ impl Pal for Sys {
         e_raw(unsafe { syscall!(SCHED_YIELD) }).map(|_| ())
     }
 
+    fn self_exe(out: &mut [u8]) -> Result<usize> {
+        Self::readlink(c"/proc/self/exe".into(), out)
+    }
+
     unsafe fn setgroups(size: size_t, list: *const gid_t) -> Result<()> {
         e_raw(unsafe { syscall!(SETGROUPS, size, list) }).map(|_| ())
     }

@@ -432,6 +432,9 @@ pub trait Pal {
     /// Platform implementation of [`sched_yield()`](crate::header::sched::sched_yield) from [`sched.h`](crate::header::sched).
     fn sched_yield() -> Result<()>;
 
+    /// Platform implementation of getting the path of current executable
+    fn self_exe(out: &mut [u8]) -> Result<usize>;
+
     /// Platform implementation of [`setgroups()`](crate::header::grp::setgroups) from [`grp.h`](crate::header::grp).
     unsafe fn setgroups(size: size_t, list: *const gid_t) -> Result<()>;
 
