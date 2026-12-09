@@ -190,6 +190,21 @@ impl Drop for LinkMapGuard {
     }
 }
 
+/// Get current exe path for debugging. Intentionally leaking memory.
+pub fn read_exe_path() -> Option<CStr<'static>> {
+    use crate::platform::{Pal, Sys};
+
+    let mut exe_buf = [0u8; 4096];
+    let exe_len = exe_buf.len() - 1;
+    let exe_len = Sys::self_exe(&mut exe_buf[..exe_len]).ok()?;
+    if exe_len == 0 {
+        return None;
+    }
+
+    let exe_name: &'static [u8] = Box::leak(Box::from(&exe_buf[..=exe_len]));
+    CStr::from_bytes_with_nul(exe_name).ok()
+}
+
 /*
  * Gdb may be looking for this fuction with that exact name and set
  * break point there

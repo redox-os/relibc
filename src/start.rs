@@ -6,7 +6,7 @@ use core::{intrinsics, marker::PhantomData, ptr};
 use crate::{
     c_str::CStr,
     header::{libgen, stdlib},
-    ld_so::{self},
+    ld_so,
     platform::{
         self, Pal, Sys, get_auxvs,
         types::{c_char, c_int},
@@ -224,6 +224,11 @@ pub unsafe extern "C" fn relibc_start_v1(
         unsafe { init_argv_and_environ(sp) };
         let auxvs = unsafe { get_auxvs(sp.auxv().cast()) };
         unsafe { crate::platform::init(auxvs) };
+        #[cfg(target_os = "redox")]
+        unsafe {
+            let symtab = check_env(envp, b"LD_DEBUG=", b"symbols", b"all");
+            init_static_rdebug(sp, symtab)
+        };
         init_array();
         if unsafe { crate::platform::logger::init().is_err() } {
             log::error!("Logger has already been initialised");
@@ -231,12 +236,7 @@ pub unsafe extern "C" fn relibc_start_v1(
     }
 
     // (It would technically have been equally valid to just allow the option to be set to "1".)
-    if let Some(opt) = envp
-        .iter()
-        .filter_map(|x| *x)
-        .find_map(|var| var.strip_prefix(b"RELIBC_DEBUG_COMMIT_HASH="))
-        && matches!(opt.to_bytes(), b"1" | b"true")
-    {
+    if check_env(envp, b"RELIBC_DEBUG_COMMIT_HASH=", b"1", b"true") {
         let commit_hash =
             option_env!("RELIBC_COMMIT_HASH").unwrap_or("(unknown; not set by build.rs)");
         log::info!("Relibc commit hash: {commit_hash}");
@@ -264,4 +264,73 @@ pub unsafe extern "C" fn relibc_start_v1(
     unsafe { stdlib::exit(main(argc, platform::argv, platform::environ)) };
 
     unreachable!();
+}
+
+fn check_env(
+    envp: &[Option<CStr>],
+    key_prefix: &'static [u8],
+    key_val_1: &'static [u8],
+    key_val_2: &'static [u8],
+) -> bool {
+    envp.iter()
+        .filter_map(|x| *x)
+        .find_map(|var| var.strip_prefix(key_prefix))
+        .is_some_and(|opt| opt.to_bytes() == key_val_1 || opt.to_bytes() == key_val_2)
+}
+
+#[cfg(target_os = "redox")]
+unsafe fn init_static_rdebug(sp: &Stack, load_symtab: bool) {
+    use crate::ld_so::{
+        debug::{_r_debug, read_exe_path},
+        dso::{DSO, ElfFile, ProgramHeader},
+        file::MmapFile,
+    };
+    use object::{NativeEndian, elf, read::elf::ProgramHeader as _};
+
+    let auxv = sp.auxv().cast();
+    let at_phdr = unsafe { crate::platform::get_auxv_raw(auxv, redox_rt::auxv_defs::AT_PHDR) };
+    let at_phent = unsafe { crate::platform::get_auxv_raw(auxv, redox_rt::auxv_defs::AT_PHENT) };
+    let at_phnum = unsafe { crate::platform::get_auxv_raw(auxv, redox_rt::auxv_defs::AT_PHNUM) };
+
+    let (Some(phdr), Some(_), Some(phnum)) = (
+        at_phdr.filter(|&p| p != 0),
+        at_phent.filter(|&phent| phent == size_of::<ProgramHeader>()),
+        at_phnum,
+    ) else {
+        return;
+    };
+
+    let base = {
+        let phdrs = unsafe { core::slice::from_raw_parts(phdr as *const ProgramHeader, phnum) };
+        phdrs
+            .iter()
+            .find(|ph| ph.p_type(NativeEndian) == elf::PT_PHDR)
+            .map_or(0, |ph| {
+                let p_vaddr = usize::try_from(ph.p_vaddr(NativeEndian)).expect("within bounds");
+                phdr.wrapping_sub(p_vaddr)
+            })
+    };
+
+    let Some(name) = read_exe_path() else {
+        return;
+    };
+
+    let (rdebug_addr, mut link) = {
+        let mut guard = _r_debug.lock();
+        guard.r_ldbase = 0;
+        let link = guard.insert(base, &name, 0);
+        (&raw const *guard, link)
+    };
+
+    if load_symtab && let Ok(mmap) = MmapFile::open(name) {
+        let data = mmap.data();
+        if let Ok(elf) = ElfFile::parse(data)
+            && let Some(handle) = DSO::map_debug_symbols_raw(&mut link, &elf, data)
+        {
+            core::mem::forget(handle);
+        }
+    }
+
+    core::mem::forget(link);
+    let _ = redox_rt::signal::set_rdebug(rdebug_addr.addr());
 }

@@ -377,6 +377,9 @@ unsafe fn inner_excp(stack: &mut SigStack) {
 
 #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
 fn crash_dump(stack: &mut SigStack, fault_addr: usize, si_signo: usize, si_code: usize) {
+    let Some(proc_fd) = static_proc_info().proc_fd.as_ref() else {
+        return;
+    };
     #[cfg(target_arch = "x86_64")]
     let (pc, fp, sp) = (stack.regs.rip, stack.regs.rbp, stack.regs.rsp);
     #[cfg(target_arch = "x86")]
@@ -391,7 +394,7 @@ fn crash_dump(stack: &mut SigStack, fault_addr: usize, si_signo: usize, si_code:
         si_code: si_code as u32,
     };
     let _ = crate::sys::sys_call_wo(
-        current_proc_fd().as_raw_fd(),
+        proc_fd.as_raw_fd(),
         unsafe { plain::as_bytes(&ctx) },
         CallFlags::empty(),
         &[ProcCall::CrashDump as u64],
@@ -408,8 +411,12 @@ pub(crate) unsafe extern "fastcall" fn inner_excp_fastcall(stack: usize) {
 }
 
 pub fn set_rdebug(rdebug_addr: usize) -> Result<()> {
+    let Some(proc_fd) = static_proc_info().proc_fd.as_ref() else {
+        return Ok(());
+    };
+
     crate::sys::sys_call(
-        current_proc_fd().as_raw_fd(),
+        proc_fd.as_raw_fd(),
         CallFlags::empty(),
         &[ProcCall::RDebug as u64, rdebug_addr as u64],
     )?;
