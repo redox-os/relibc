@@ -226,93 +226,91 @@ fn lookup_addr_uncached(addr: &in_addr, dns_addr: u32) -> Result<(Vec<Vec<u8>>, 
     if addr.s_addr == 0 {
         return Ok((vec![], 0));
     }
-    // TODO: unindent
-    {
-        let addr: [u8; 4] = addr.s_addr.to_ne_bytes();
-        // Address intentionally backwards for reverse lookup
-        let name = format!(
-            "{}.{}.{}.{}.in-addr.arpa",
-            addr[3], addr[2], addr[1], addr[0]
-        );
 
-        let mut timespec = timespec::default();
-        if let Ok(()) = Sys::clock_gettime(
-            time::constants::CLOCK_REALTIME,
-            Out::from_mut(&mut timespec),
-        ) {}; // TODO handle error
-        let tid = (timespec.tv_nsec >> 16) as u16;
+    let addr: [u8; 4] = addr.s_addr.to_ne_bytes();
+    // Address intentionally backwards for reverse lookup
+    let name = format!(
+        "{}.{}.{}.{}.in-addr.arpa",
+        addr[3], addr[2], addr[1], addr[0]
+    );
 
-        let packet = Dns {
-            transaction_id: tid,
-            flags: 0x0100,
-            queries: vec![DnsQuery {
-                name,
-                q_type: 0x000C,
-                q_class: 0x0001,
-            }],
-            answers: vec![],
-        };
+    let mut timespec = timespec::default();
+    if let Ok(()) = Sys::clock_gettime(
+        time::constants::CLOCK_REALTIME,
+        Out::from_mut(&mut timespec),
+    ) {}; // TODO handle error
+    let tid = (timespec.tv_nsec >> 16) as u16;
 
-        let packet_data = packet.compile();
+    let packet = Dns {
+        transaction_id: tid,
+        flags: 0x0100,
+        queries: vec![DnsQuery {
+            name,
+            q_type: 0x000C,
+            q_class: 0x0001,
+        }],
+        answers: vec![],
+    };
 
-        let mut dest_addr = [0_u8; size_of::<sockaddr_in>()];
-        *plain::from_mut_bytes(&mut dest_addr).unwrap() = sockaddr_in {
-            sin_family: u16::try_from(AF_INET).expect("AF_INET is positive and below u16::MAX"),
-            sin_port: htons(53),
-            sin_addr: in_addr { s_addr: dns_addr },
-            ..Default::default()
-        };
+    let packet_data = packet.compile();
 
-        let sock = Sys::socket(AF_INET, SOCK_DGRAM, i32::from(IPPROTO_UDP))?;
+    let mut dest_addr = [0_u8; size_of::<sockaddr_in>()];
+    *plain::from_mut_bytes(&mut dest_addr).unwrap() = sockaddr_in {
+        sin_family: u16::try_from(AF_INET).expect("AF_INET is positive and below u16::MAX"),
+        sin_port: htons(53),
+        sin_addr: in_addr { s_addr: dns_addr },
+        ..Default::default()
+    };
 
-        let timeout = sys_select::timeval {
-            tv_sec: 7, // TODO: hardcoded, make it configurable?
-            tv_usec: 0,
-        };
+    let sock = Sys::socket(AF_INET, SOCK_DGRAM, i32::from(IPPROTO_UDP))?;
 
-        let _ = Sys::connect(sock, &dest_addr)?;
-        let _ = Sys::setsockopt(
-            sock,
-            sys_socket::constants::SOL_SOCKET,
-            sys_socket::constants::SO_RCVTIMEO,
-            unsafe {
-                core::slice::from_raw_parts(
-                    (&raw const timeout).cast::<u8>(),
-                    core::mem::size_of::<sys_select::timeval>(),
-                )
-            },
-        );
+    let timeout = sys_select::timeval {
+        tv_sec: 7, // TODO: hardcoded, make it configurable?
+        tv_usec: 0,
+    };
 
-        let _bytes_sent = Sys::sendto(sock, &packet_data, 0, None)?;
+    let _ = Sys::connect(sock, &dest_addr)?;
+    let _ = Sys::setsockopt(
+        sock,
+        sys_socket::constants::SOL_SOCKET,
+        sys_socket::constants::SO_RCVTIMEO,
+        unsafe {
+            core::slice::from_raw_parts(
+                (&raw const timeout).cast::<u8>(),
+                core::mem::size_of::<sys_select::timeval>(),
+            )
+        },
+    );
 
-        let mut buf = [0u8; 65536];
+    let _bytes_sent = Sys::sendto(sock, &packet_data, 0, None)?;
 
-        let (count, _dstaddr_len) = Sys::recvfrom(sock, Out::from_mut(&mut buf), 0, None)?;
+    let mut buf = [0u8; 65536];
 
-        match Dns::parse(&buf[..count]) {
-            Ok(response) => {
-                let mut min_ttl = u32::MAX;
-                let names: Vec<_> = response
-                    .answers
-                    .into_iter()
-                    .filter_map(|answer| {
-                        if answer.a_type == 0x000C && answer.a_class == 0x0001 {
-                            min_ttl = min_ttl.min(answer.ttl());
-                            // answer.data is encoded kinda weird.
-                            // Basically length-prefixed strings for each
-                            // subsection of the domain.
-                            // We need to parse this to insert periods where
-                            // they belong (ie at the end of each string)
-                            Some(parse_revdns_answer(&answer.data))
-                        } else {
-                            None
-                        }
-                    })
-                    .collect();
-                Ok((names, min_ttl))
-            }
-            Err(_err) => Err(Errno(EINVAL)),
+    let (count, _dstaddr_len) = Sys::recvfrom(sock, Out::from_mut(&mut buf), 0, None)?;
+
+    match Dns::parse(&buf[..count]) {
+        Ok(response) => {
+            let mut min_ttl = u32::MAX;
+            let names: Vec<_> = response
+                .answers
+                .into_iter()
+                .filter_map(|answer| {
+                    if answer.a_type == 0x000C && answer.a_class == 0x0001 {
+                        min_ttl = min_ttl.min(answer.ttl());
+                        // answer.data is encoded kinda weird.
+                        // Basically length-prefixed strings for each
+                        // subsection of the domain.
+                        // We need to parse this to insert periods where
+                        // they belong (ie at the end of each string)
+                        Some(parse_revdns_answer(&answer.data))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            Ok((names, min_ttl))
         }
+        Err(_err) => Err(Errno(EINVAL)),
     }
 }
 
