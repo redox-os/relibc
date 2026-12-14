@@ -5,7 +5,7 @@
 # POSIX headers that require pid_t:
 # - sched.h
 # - signal.h
-# - spawn.h (TODO not present in relibc)
+# - spawn.h
 # - sys/msg.h (TODO not present in relibc)
 # - sys/sem.h (TODO not present in relibc)
 # - sys/shm.h

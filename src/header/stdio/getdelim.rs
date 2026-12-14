@@ -141,11 +141,6 @@ pub unsafe extern "C" fn getdelim(
         // NUL terminate lineptr
         unsafe { *lineptr.add(count) = 0 };
 
-        // TODO remove
-        /*eprintln!(
-            "[DBG]{}: {}, {:?}, {:?}, {:?}", line!(),
-            String::from_utf8(buf).unwrap(), count, *n, *lineptr
-        );*/
         // Return allocated size
         ssize_t::try_from(count).expect("already checked for overflow")
     }
