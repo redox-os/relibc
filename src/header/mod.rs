@@ -181,6 +181,7 @@ pub mod arch_x64_user;
 pub mod sys_procfs;
 pub mod sys_random;
 pub mod sys_syslog;
+pub mod sys_timerfd;
 pub mod sys_types;
 pub mod sys_types_extra;
 pub mod sys_uio;

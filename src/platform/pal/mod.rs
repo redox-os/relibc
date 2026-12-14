@@ -489,6 +489,20 @@ pub trait Pal {
         ovalue: Option<Out<itimerspec>>,
     ) -> Result<()>;
 
+    /// Platform implementation of [`timerfd_create()`](crate::header::sys_timerfd::timerfd_create) from [`sys/timerfd.h`](crate::header::sys_timerfd).
+    fn timerfd_create(clock_id: clockid_t, flags: c_int) -> Result<c_int>;
+
+    /// Platform implementation of [`timerfd_gettime()`](crate::header::sys_timerfd::timerfd_gettime) from [`sys/timerfd.h`](crate::header::sys_timerfd).
+    fn timerfd_gettime(fd: c_int) -> Result<itimerspec>;
+
+    /// Platform implementation of [`timerfd_settime()`](crate::header::sys_timerfd::timerfd_settime) from [`sys/timerfd.h`](crate::header::sys_timerfd).
+    fn timerfd_settime(
+        fd: c_int,
+        flags: c_int,
+        new_value: &itimerspec,
+        old_value: Option<Out<itimerspec>>,
+    ) -> Result<()>;
+
     // Always successful
     /// Platform implementation of [`umask()`](crate::header::sys_stat::umask) from [`sys/stat.h`](crate::header::sys_stat).
     fn umask(mask: mode_t) -> mode_t;

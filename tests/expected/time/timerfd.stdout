@@ -1,0 +1,7 @@
+invalid_timerfd: ok
+timerfd_create: ok
+timerfd_gettime: ok
+timerfd_settime: ok
+timerfd_poll: ok
+timerfd_close: ok
+timerfd_nonblock: ok

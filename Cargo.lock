@@ -517,8 +517,7 @@ dependencies = [
 [[package]]
 name = "redox_syscall"
 version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "edd973c57f78f119dcdcc597c41488cf409f26341a478d2fb580bbef1f731819"
+source = "git+https://gitlab.redox-os.org/redox-os/kernel/#158bc616967e391fb026dc4b2390382b20b7f374"
 dependencies = [
  "bitflags",
 ]
