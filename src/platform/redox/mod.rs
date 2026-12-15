@@ -63,7 +63,7 @@ use crate::{
         ERRNO,
         sys::{
             path::{CwdPath, to_cwd_path},
-            timer::{RlctTimer, TIMERS, timer_routine, timer_update_wake_time},
+            timer::{RlctTimer, TIMERS, TimerFd, timer_routine, timer_update_wake_time},
         },
     },
     pthread,
@@ -1769,6 +1769,23 @@ impl Pal for Sys {
         }
 
         Ok(())
+    }
+
+    fn timerfd_create(clock_id: clockid_t, flags: c_int) -> Result<c_int> {
+        TimerFd::create(clock_id, flags)
+    }
+
+    fn timerfd_gettime(fd: c_int) -> Result<itimerspec> {
+        TimerFd::gettime(fd)
+    }
+
+    fn timerfd_settime(
+        fd: c_int,
+        flags: c_int,
+        new_value: &itimerspec,
+        old_value: Option<Out<itimerspec>>,
+    ) -> Result<()> {
+        TimerFd::settime(fd, flags, new_value, old_value)
     }
 
     fn umask(mask: mode_t) -> mode_t {
