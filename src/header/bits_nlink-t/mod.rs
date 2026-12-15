@@ -1,4 +1,7 @@
-use crate::platform::types::c_ulong;
+/// Used for link counts.
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+pub type nlink_t = crate::platform::types::c_uint;
 
 /// Used for link counts.
-pub type nlink_t = c_ulong;
+#[cfg(not(all(target_os = "linux", target_arch = "aarch64")))]
+pub type nlink_t = crate::platform::types::c_ulong;
