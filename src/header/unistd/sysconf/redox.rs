@@ -48,6 +48,7 @@ pub(super) fn sysconf_impl(name: c_int) -> c_long {
         _SC_SIGQUEUE_MAX => 32,
         _SC_REALTIME_SIGNALS => 202405,
         _ => {
+            log::warn!("unknown sysconf: {name}");
             platform::ERRNO.set(errno::EINVAL);
             -1
         }
