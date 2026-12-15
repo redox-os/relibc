@@ -84,9 +84,13 @@ pub struct stat {
     pub st_dev: dev_t,
     /// File serial number.
     pub st_ino: ino_t,
+    /// Mode of file.
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    pub st_mode: mode_t,
     /// Number of hard links to the file.
     pub st_nlink: nlink_t,
     /// Mode of file.
+    #[cfg(not(all(target_os = "linux", target_arch = "aarch64")))]
     pub st_mode: mode_t,
     /// User ID of file.
     pub st_uid: uid_t,
@@ -94,6 +98,8 @@ pub struct stat {
     pub st_gid: gid_t,
     /// Device ID (if file is character or block special).
     pub st_rdev: dev_t,
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    pub _pad: dev_t,
     /// For regular files, the file size in bytes.
     /// For symbolic links, the length in bytes of the pathname contained
     /// in the symbolic link.
@@ -116,7 +122,10 @@ pub struct stat {
     // Compared to glibc, our struct is for some reason 24 bytes too small.
     // Accessing atime works, so clearly the struct isn't incorrect...
     // This works.
+    #[cfg(not(all(target_os = "linux", target_arch = "aarch64")))]
     pub _pad: [c_char; 24],
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    pub _pad2: [u32; 2],
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/chmod.html>.
