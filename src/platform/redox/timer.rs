@@ -1,11 +1,14 @@
 use redox_rt::proc::FdGuard;
+use syscall::{CallFlags, TimeSpecPair};
 
 use crate::{
+    c_str::CStr,
     error::{Errno, Result},
     header::{
-        errno::EIO,
-        signal,
-        time::{itimerspec, timespec},
+        errno::{EINVAL, EIO},
+        fcntl, signal,
+        sys_timerfd::{TFD_CLOEXEC, TFD_NONBLOCK, TFD_TIMER_ABSTIME},
+        time::{CLOCK_MONOTONIC, CLOCK_REALTIME, itimerspec, timespec},
     },
     out::Out,
     platform::{
@@ -164,4 +167,89 @@ pub(crate) fn timer_update_wake_time(timer_st: &mut RlctTimer) -> Result<()> {
     }
     timer_st.next_wake_version += 1;
     Ok(())
+}
+
+pub(crate) struct TimerFd;
+
+impl TimerFd {
+    fn clockid(fd: i32) -> Result<clockid_t> {
+        let mut buf = [0u8; 32];
+        let n = Sys::fpath(fd, &mut buf)?;
+        match buf.get(..n) {
+            Some(b"/scheme/time/1/timerfd") => Ok(CLOCK_REALTIME),
+            Some(b"/scheme/time/4/timerfd") => Ok(CLOCK_MONOTONIC),
+            _ => Err(Errno(EINVAL)),
+        }
+    }
+
+    pub(crate) fn create(clockid: clockid_t, flags: i32) -> Result<i32> {
+        if (flags & !(TFD_CLOEXEC | TFD_NONBLOCK)) != 0 {
+            return Err(Errno(EINVAL));
+        }
+        let path = match clockid {
+            CLOCK_REALTIME => c"/scheme/time/1/timerfd",
+            CLOCK_MONOTONIC => c"/scheme/time/4/timerfd",
+            _ => return Err(Errno(EINVAL)),
+        };
+        let mut open_flags = fcntl::O_RDWR;
+        if (flags & TFD_CLOEXEC) != 0 {
+            open_flags |= fcntl::O_CLOEXEC;
+        }
+        if (flags & TFD_NONBLOCK) != 0 {
+            open_flags |= fcntl::O_NONBLOCK;
+        }
+        Sys::open(CStr::from(path), open_flags, 0)
+    }
+
+    pub(crate) fn gettime(fd: i32) -> Result<itimerspec> {
+        let mut pair = TimeSpecPair::default();
+        if redox_rt::sys::sys_call_ro(fd as usize, &mut pair, CallFlags::empty(), &[])?
+            != size_of::<TimeSpecPair>()
+        {
+            return Err(Errno(EIO));
+        }
+        let [interval, value] = pair.into();
+        Ok(itimerspec {
+            it_interval: timespec::from(&interval),
+            it_value: timespec::from(&value),
+        })
+    }
+
+    pub(crate) fn settime(
+        fd: i32,
+        flags: i32,
+        new_value: &itimerspec,
+        old_value: Option<Out<itimerspec>>,
+    ) -> Result<()> {
+        if (flags & !TFD_TIMER_ABSTIME) != 0 {
+            return Err(Errno(EINVAL));
+        }
+
+        let mut abs_value = new_value.it_value.clone();
+        if !abs_value.is_zero() && (flags & TFD_TIMER_ABSTIME) == 0 {
+            let clockid = Self::clockid(fd)?;
+            let mut now = timespec::default();
+            Sys::clock_gettime(clockid, Out::from_mut(&mut now))?;
+            abs_value = timespec::add(&now, &abs_value).ok_or(Errno(EINVAL))?;
+        }
+
+        let mut pair = TimeSpecPair::from([
+            syscall::TimeSpec::from(&new_value.it_interval),
+            syscall::TimeSpec::from(&abs_value),
+        ]);
+        if redox_rt::sys::sys_call_rw(fd as usize, &mut pair, CallFlags::empty(), &[1])?
+            != size_of::<TimeSpecPair>()
+        {
+            return Err(Errno(EIO));
+        }
+
+        if let Some(mut old) = old_value {
+            let [old_interval, old_val] = pair.into();
+            old.write(itimerspec {
+                it_interval: timespec::from(&old_interval),
+                it_value: timespec::from(&old_val),
+            });
+        }
+        Ok(())
+    }
 }

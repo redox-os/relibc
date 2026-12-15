@@ -561,7 +561,7 @@ impl Pal for Sys {
         #[cfg(not(target_arch = "x86_64"))]
         {
             let ts = (timeout >= 0).then(|| timespec {
-                tv_sec: (timeout / 1000) as time_t,
+                tv_sec: time_t::from(timeout / 1000) as time_t,
                 tv_nsec: ((timeout % 1000) * 1_000_000) as c_long,
             });
 
@@ -869,6 +869,28 @@ impl Pal for Sys {
             )
         })
         .map(|_| ())
+    }
+
+    fn timerfd_create(clock_id: clockid_t, flags: c_int) -> Result<c_int> {
+        let fd = e_raw(unsafe { syscall!(TIMERFD_CREATE, clock_id, flags) })?;
+        Ok(fd as c_int)
+    }
+
+    fn timerfd_gettime(fd: c_int) -> Result<itimerspec> {
+        let mut value: itimerspec = itimerspec::default();
+        let mut valueptr = Out::from_mut(&mut value);
+        e_raw(unsafe { syscall!(TIMERFD_GETTIME, fd, valueptr.as_mut_ptr()) }).map(|_| value)
+    }
+
+    fn timerfd_settime(
+        fd: c_int,
+        flags: c_int,
+        new_value: &itimerspec,
+        mut old_value: Option<Out<itimerspec>>,
+    ) -> Result<()> {
+        let old_ptr = old_value.as_mut().map_or(ptr::null_mut(), Out::as_mut_ptr);
+        e_raw(unsafe { syscall!(TIMERFD_SETTIME, fd, flags, &raw const *new_value, old_ptr) })?;
+        Ok(())
     }
 
     fn umask(mask: mode_t) -> mode_t {

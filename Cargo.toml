@@ -151,5 +151,5 @@ panic = "abort"
 [profile.release]
 panic = "abort"
 
-# [patch.crates-io]
-# redox_syscall = {git = "https://gitlab.redox-os.org/redox-os/kernel/"}
+[patch.crates-io]
+redox_syscall = {git = "https://gitlab.redox-os.org/redox-os/kernel/"}

@@ -170,6 +170,7 @@ EXPECT_NAMES=\
 	time/time \
 	time/timegm \
 	time/timer \
+	time/timerfd \
 	time/tzset \
 	unistd/access \
 	unistd/alarm \
