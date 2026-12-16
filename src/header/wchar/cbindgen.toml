@@ -37,8 +37,6 @@ after_includes = """
 #include <stddef.h> // for size_t, wchar_t and NULL
 #include <stdio.h>  // for FILE
 #include <time.h>   // for tm
-
-#define WEOF (0xffffffffu)
 """
 include_guard = "_RELIBC_WCHAR_H"
 language = "C"
