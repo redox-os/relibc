@@ -15,7 +15,7 @@ use crate::{
         string,
         time::tm,
         wchar::reader::Reader,
-        wctype::{WEOF, towlower},
+        wctype::towlower,
     },
     iter::{NulTerminated, NulTerminatedInclusive},
     platform::{
@@ -32,6 +32,10 @@ mod wprintf;
 mod wscanf;
 
 pub use utf8::get_char_encoded_length;
+
+/// Constant expression of type `wint_t` that is returned by several WP
+/// functions to indicate end-of-file.
+pub const WEOF: wint_t = 0xFFFF_FFFFu32;
 
 // TODO actually hold some state
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/wchar.h.html>.

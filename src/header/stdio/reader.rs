@@ -4,8 +4,7 @@ use crate::{
     header::{
         errno::EILSEQ,
         stdlib::MB_CUR_MAX,
-        wchar::{get_char_encoded_length, mbrtowc},
-        wctype::WEOF,
+        wchar::{WEOF, get_char_encoded_length, mbrtowc},
     },
     io::Read,
     platform::{
