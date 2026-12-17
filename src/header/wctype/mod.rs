@@ -18,8 +18,6 @@ mod punct;
 pub type wctype_t = u32;
 pub type wctrans_t = *const i32;
 
-pub const WEOF: wint_t = 0xFFFF_FFFFu32;
-
 pub const WCTYPE_ALNUM: wctype_t = 1;
 pub const WCTYPE_ALPHA: wctype_t = 2;
 pub const WCTYPE_BLANK: wctype_t = 3;
