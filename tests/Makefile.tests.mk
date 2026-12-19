@@ -40,6 +40,8 @@ endif
 EXPECT_NAMES=\
 	alloca \
 	arpa_inet/inet_addr \
+	arpa_inet/inet_pton \
+	arpa_inet/inet6 \
 	arpainet \
 	assert \
 	ctype \

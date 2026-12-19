@@ -20,7 +20,7 @@ pub struct if_nameindex {
     /// Numeric index of the interface.
     if_index: c_uint,
     /// Null-terminated name of the interface.
-    if_name: *const c_char,
+    if_name: *mut c_char,
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/net_if.h.html>.
@@ -35,11 +35,11 @@ const IF_STUB_INTERFACE: *const c_char = (c"stub").as_ptr();
 const INTERFACES: &[if_nameindex] = &[
     if_nameindex {
         if_index: 1,
-        if_name: IF_STUB_INTERFACE,
+        if_name: IF_STUB_INTERFACE.cast_mut(),
     },
     if_nameindex {
         if_index: 0,
-        if_name: null::<c_char>(),
+        if_name: core::ptr::null_mut::<c_char>(),
     },
 ];
 
