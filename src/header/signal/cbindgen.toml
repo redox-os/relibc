@@ -33,6 +33,10 @@ after_includes = """
 // Request that signal be held.
 #define SIG_HOLD ((void (*)(int))2)
 
+#if defined(_GNU_SOURCE)
+typedef void (*sighandler_t)(int);
+#endif
+
 typedef struct siginfo siginfo_t;
 typedef struct ucontext ucontext_t;
 typedef struct mcontext mcontext_t;
