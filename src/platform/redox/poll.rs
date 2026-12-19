@@ -1,16 +1,32 @@
 use crate::{
+    cxa,
     error::{Errno, Result},
     header::{bits_sigset_t::sigset_t, errno, poll},
     platform::{Sys, types::c_int},
 };
 use alloc::vec::Vec;
-use core::{cell::Cell, mem::size_of};
+use core::{cell::Cell, ffi::c_void, mem::size_of, ptr};
 use redox_protocols::protocol::O_CLOEXEC;
 use syscall::{Event, EventFlags, O_NONBLOCK};
 
-// TODO: close on thread exit?
 #[thread_local]
 static CACHED_EVENT_FD: Cell<Option<usize>> = Cell::new(None);
+
+extern "C" fn destruct_poll_event2(_: *mut c_void) {
+    if let Some(fd) = CACHED_EVENT_FD.take()
+        && let Err(e) = redox_rt::sys::close(fd)
+    {
+        log::warn!("destruct_poll_event({}) did not succeed: {e:?}", fd);
+    }
+}
+
+extern "C" fn destruct_poll_event() {
+    if let Some(fd) = CACHED_EVENT_FD.take()
+        && let Err(e) = redox_rt::sys::close(fd)
+    {
+        log::warn!("destruct_poll_event({}) did not succeed: {e:?}", fd);
+    }
+}
 
 impl Sys {
     /// Wrapper to use epoll for poll
@@ -34,6 +50,12 @@ impl Sys {
                 let ep =
                     redox_rt::sys::open_into_upper("/scheme/event", syscall::O_RDWR | O_CLOEXEC)?;
                 CACHED_EVENT_FD.set(Some(ep));
+                cxa::__cxa_thread_atexit_impl(
+                    destruct_poll_event2,
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                );
+                crate::header::pthread::pthread_atfork(None, None, Some(destruct_poll_event));
                 ep
             }
         };

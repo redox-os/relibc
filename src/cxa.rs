@@ -75,7 +75,7 @@ pub unsafe extern "C" fn __cxa_finalize(dso: *mut c_void) {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __cxa_thread_atexit_impl(
+pub extern "C" fn __cxa_thread_atexit_impl(
     func: extern "C" fn(*mut c_void),
     obj: *mut c_void,
     dso: *mut c_void,
