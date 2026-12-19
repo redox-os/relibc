@@ -163,11 +163,14 @@ impl<'a, T> Out<'a, [T]> {
         self.split_at_checked(l).unwrap()[0].copy_from_slice(&src[..l]);
         l
     }
-    // TODO: better API, impl RangeBounds, also fn get(usize) -> Out<T>
+    // TODO: better API, impl RangeBounds
     pub fn subslice<'b>(&'b mut self, start: usize, end: usize) -> Out<'b, [T]> {
         assert!(start <= end);
         assert!(end <= self.len());
         unsafe { Self::from_raw_parts(self.as_mut_ptr().as_mut_ptr().add(start), end - start) }
+    }
+    pub fn get<'b>(&'b mut self, i: usize) -> Option<Out<'b, T>> {
+        (i <= self.len()).then(|| self.index(i))
     }
     pub fn index<'b>(&'b mut self, i: usize) -> Out<'b, T> {
         assert!(i <= self.len());

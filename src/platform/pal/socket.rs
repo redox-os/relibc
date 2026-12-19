@@ -8,7 +8,7 @@ use crate::{
 /// Platform abstraction of socket functionality.
 pub trait PalSocket: Pal {
     /// Platform implementation of [`accept()`](crate::header::sys_socket::accept) from [`sys/socket.h`](crate::header::sys_socket).
-    fn accept(socket: c_int, address_dst: Option<&mut [u8]>) -> Result<(c_int, socklen_t)>;
+    fn accept(socket: c_int, address_dst: Option<Out<[u8]>>) -> Result<(c_int, socklen_t)>;
 
     /// Platform implementation of [`bind()`](crate::header::sys_socket::bind) from [`sys/socket.h`](crate::header::sys_socket).
     fn bind(socket: c_int, address_raw: &[u8]) -> Result<()>;
@@ -17,10 +17,10 @@ pub trait PalSocket: Pal {
     fn connect(socket: c_int, address_raw: &[u8]) -> Result<c_int>;
 
     /// Platform implementation of [`getpeername()`](crate::header::sys_socket::getpeername) from [`sys/socket.h`](crate::header::sys_socket).
-    fn getpeername(socket: c_int, address_dst: &mut [u8]) -> Result<socklen_t>;
+    fn getpeername(socket: c_int, address_dst: Out<[u8]>) -> Result<socklen_t>;
 
     /// Platform implementation of [`getsockname()`](crate::header::sys_socket::getsockname) from [`sys/socket.h`](crate::header::sys_socket).
-    fn getsockname(socket: c_int, address_dst: &mut [u8]) -> Result<socklen_t>;
+    fn getsockname(socket: c_int, address_dst: Out<[u8]>) -> Result<socklen_t>;
 
     /// Platform implementation of [`getsockopt()`](crate::header::sys_socket::getsockopt) from [`sys/socket.h`](crate::header::sys_socket).
     fn getsockopt(
