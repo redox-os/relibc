@@ -26,6 +26,7 @@ use self::{
 use super::{Pal, Read, types::*};
 use crate::{
     c_str::CStr,
+    cxa,
     error::{Errno, Result},
     fs::File,
     header::{
@@ -104,9 +105,19 @@ fn cvt_uid(id: c_int) -> Result<Option<u32>> {
 
 static CLONE_LOCK: RwLock<()> = RwLock::new(());
 
-// TODO: close on thread exit?
 #[thread_local]
 static CACHED_RANDOM_FD: Cell<Option<[usize; 2]>> = Cell::new(None);
+
+extern "C" fn destruct_random_event(_: *mut c_void) {
+    if let Some([fd1, fd2]) = CACHED_RANDOM_FD.take() {
+        if let Err(e) = redox_rt::sys::close(fd1) {
+            log::warn!("destruct_random_event({}) did not succeed: {e:?}", fd1);
+        }
+        if let Err(e) = redox_rt::sys::close(fd2) {
+            log::warn!("destruct_random_event({}) did not succeed: {e:?}", fd2);
+        }
+    }
+}
 
 /// Redox syscall implementation of [`Pal`].
 pub struct Sys;
@@ -694,6 +705,11 @@ impl Pal for Sys {
                 ];
                 //TODO: different fd to save if /dev/random equivalent is used
                 CACHED_RANDOM_FD.set(Some(ep));
+                cxa::__cxa_thread_atexit_impl(
+                    destruct_random_event,
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                );
                 ep
             }
         };
