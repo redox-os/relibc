@@ -1,4 +1,8 @@
-use crate::{c_str::CStr, header::stdlib::getenv, platform::types::c_char};
+use crate::{
+    c_str::CStr,
+    header::stdlib::getenv,
+    platform::{sys::TTY, types::c_char},
+};
 use syscall::{EIO, ENOENT, Error, Result, flag::O_SYMLINK};
 
 pub const LIBC_SCHEME: &str = "/scheme/libc";
@@ -39,6 +43,9 @@ pub fn open(path: &str, flags: usize) -> Result<usize> {
         "stdin" => redox_rt::sys::dup(0, &[]),
         "stdout" => redox_rt::sys::dup(1, &[]),
         "tty" => {
+            if let Some(tty) = TTY.lock().as_ref() {
+                return redox_rt::sys::open(tty, flags);
+            }
             if let Some(tty) = env_str!("TTY") {
                 return redox_rt::sys::open(tty, flags);
             }

@@ -1,3 +1,4 @@
+use alloc::string::String;
 use core::{
     cell::Cell,
     convert::TryFrom,
@@ -11,6 +12,7 @@ use redox_protocols::protocol::{Rlimit, WaitFlags, wifstopped};
 use redox_rt::{
     RtTcb,
     signal::tmp_disable_signals,
+    sync::Mutex,
     sys::{Resugid, WaitpidTarget},
 };
 use syscall::{
@@ -89,6 +91,9 @@ mod timer;
 
 static mut BRK_CUR: *mut c_void = ptr::null_mut();
 static mut BRK_END: *mut c_void = ptr::null_mut();
+
+/// TODO: This is badly designed, replace with fd-based tty
+pub static TTY: Mutex<Option<String>> = Mutex::new(None);
 
 const PAGE_SIZE: usize = 4096;
 fn round_up_to_page_size(val: usize) -> Option<usize> {
