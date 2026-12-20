@@ -1,3 +1,4 @@
+use alloc::string::ToString;
 use core::{mem, ptr, slice};
 use redox_protocols::protocol::{ProcCall, TtyCall};
 use syscall::{self, flag::CallFlags};
@@ -7,7 +8,7 @@ use crate::{
     header::{
         bits_winsize::winsize,
         errno::{EINVAL, ENOTTY, EPERM},
-        fcntl,
+        fcntl, limits,
         sys_ioctl::constants::{
             FIONBIO, SIOCATMARK, TCFLSH, TCGETS, TCSBRK, TCSETS, TCSETSF, TCSETSW, TCXONC,
             TIOCGPGRP, TIOCGPTLCK, TIOCGPTN, TIOCGSID, TIOCGWINSZ, TIOCSCTTY, TIOCSPGRP,
@@ -17,6 +18,7 @@ use crate::{
     },
     platform::{
         Pal, Sys,
+        sys::{TTY, path},
         types::{c_int, c_ulong, c_ulonglong, c_void, pid_t},
     },
 };
@@ -193,6 +195,13 @@ pub unsafe fn ioctl_inner(fd: c_int, request: c_ulong, out: *mut c_void) -> Resu
                     }
                     // wait for child process to finish
                     let _ = unsafe { sys_wait::waitpid(child, ptr::null_mut(), 0) };
+                    // TODO: remove once proper /dev/tty is implemented
+                    {
+                        let mut buf = [0; limits::PATH_MAX];
+                        if let Ok(redox_path) = path::standard_fpath(fd as usize, &mut buf) {
+                            TTY.lock().replace(redox_path.to_string());
+                        }
+                    }
                 }
                 // caller session already has a controlling terminal
                 Ok(pgrpobj_handle) => {
