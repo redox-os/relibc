@@ -170,15 +170,15 @@ impl<'a, T> Out<'a, [T]> {
         unsafe { Self::from_raw_parts(self.as_mut_ptr().as_mut_ptr().add(start), end - start) }
     }
     pub fn get<'b>(&'b mut self, i: usize) -> Option<Out<'b, T>> {
-        (i <= self.len()).then(|| self.index(i))
+        (i < self.len()).then(|| self.index(i))
     }
     pub fn index<'b>(&'b mut self, i: usize) -> Out<'b, T> {
-        assert!(i <= self.len());
+        assert!(i < self.len());
         unsafe { Out::nonnull(self.as_mut_ptr().as_mut_ptr().add(i)) }
     }
 }
 // TODO: use bytemuck
-impl<T: plain::Plain> Out<'_, [T]> {
+impl<'a, T: plain::Plain> Out<'a, [T]> {
     pub fn zero(&mut self) {
         let l = self.ptr.len();
         unsafe {
@@ -189,20 +189,16 @@ impl<T: plain::Plain> Out<'_, [T]> {
         }
     }
     #[inline]
-    pub fn cast_slice_to<'b, U>(mut self) -> Out<'b, [U]>
+    pub fn cast_slice_to<U>(self) -> Out<'a, [U]>
     where
         T: CastSlice<U>,
     {
-        assert_eq!(self.as_mut_ptr().as_mut_ptr() as usize % align_of::<U>(), 0);
-
-        let byte_length = self.as_mut_ptr().len() * size_of::<T>();
-
-        unsafe {
-            Out::from_raw_parts(
-                self.as_mut_ptr().as_mut_ptr().cast(),
-                byte_length / size_of::<U>(),
-            )
-        }
+        const { assert!(size_of::<U>() > 0) };
+        let byte_length = self.ptr.len() * size_of::<T>();
+        let new_len = byte_length / size_of::<U>();
+        let ptr = self.ptr.as_mut_ptr();
+        assert_eq!(ptr.addr() % align_of::<U>(), 0);
+        unsafe { Out::from_raw_parts(ptr.cast(), new_len) }
     }
 }
 // TODO: use bytemuck
