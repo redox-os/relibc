@@ -566,7 +566,7 @@ unsafe fn deserialize_ancillary_data_from_stream(
 
 impl PalSocket for Sys {
     fn accept(socket: c_int, address_dst_opt: Option<&mut [u8]>) -> Result<(c_int, socklen_t)> {
-        let stream = redox_rt::sys::dup(socket as usize, b"listen")?;
+        let stream = redox_rt::sys::dup(socket as usize, b"accept")?;
         let true_addr_len = match address_dst_opt {
             Some(address_dst) => match Self::getpeername(stream as c_int, address_dst) {
                 Ok(len) => len,
@@ -584,7 +584,20 @@ impl PalSocket for Sys {
         let _siglock = tmp_disable_signals();
         match extract_sa_family(address_raw)? {
             AF_INET => {
-                (bind_or_connect_into(SocketCall::Bind, socket, address_raw))?;
+                let sa =
+                    plain::from_bytes::<sockaddr_in>(address_raw).map_err(|_| Errno(EINVAL))?;
+
+                let local_addr = redox_protocols::protocol::InAddr {
+                    addr: sa.sin_addr.s_addr.to_ne_bytes(),
+                    port: u16::from_be(sa.sin_port),
+                };
+
+                redox_rt::sys::sys_call_wo(
+                    socket as usize,
+                    unsafe { plain::as_bytes(&local_addr) },
+                    CallFlags::empty(),
+                    &[SocketCall::Bind as u64],
+                )?;
             }
             AF_UNIX => {
                 let path_bytes = address_raw
@@ -655,7 +668,24 @@ impl PalSocket for Sys {
 
     fn connect(socket: c_int, address_raw: &[u8]) -> Result<c_int> {
         match extract_sa_family(address_raw)? {
-            AF_INET => bind_or_connect_into(SocketCall::Connect, socket, address_raw),
+            AF_INET => {
+                let sa =
+                    plain::from_bytes::<sockaddr_in>(address_raw).map_err(|_| Errno(EINVAL))?;
+
+                let peer_addr = redox_protocols::protocol::InAddr {
+                    addr: sa.sin_addr.s_addr.to_ne_bytes(),
+                    port: u16::from_be(sa.sin_port),
+                };
+
+                redox_rt::sys::sys_call_wo(
+                    socket as usize,
+                    unsafe { plain::as_bytes(&peer_addr) },
+                    CallFlags::empty(),
+                    &[SocketCall::Connect as u64],
+                )?;
+
+                Ok(0)
+            }
             AF_UNIX => {
                 let path_bytes = address_raw
                     .get(mem::offset_of!(sockaddr_un, sun_path)..)
@@ -672,7 +702,8 @@ impl PalSocket for Sys {
                     CallFlags::empty(),
                     &[SocketCall::Connect as u64],
                 )?;
-                Result::<c_int, Errno>::Ok(0)
+
+                Ok(0)
             }
             AF_UNSPEC => bind_or_connect_into(SocketCall::Connect, socket, address_raw),
             _ => Err(Errno(EAFNOSUPPORT)),
@@ -754,8 +785,12 @@ impl PalSocket for Sys {
         Err(Errno(ENOSYS))
     }
 
-    #[expect(unused_variables, reason = "Redox has no need to listen")]
     fn listen(socket: c_int, backlog: c_int) -> Result<()> {
+        redox_rt::sys::sys_call(
+            socket as usize,
+            CallFlags::empty(),
+            &[SocketCall::Listen as u64, backlog as u64],
+        )?;
         Ok(())
     }
 
