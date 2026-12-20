@@ -9,7 +9,10 @@ use crate::{
     fs::File,
     header::{limits::PATH_MAX, string::strlen},
     io::{BufReader, SeekFrom, prelude::*},
-    platform::{sys::path, types::*},
+    platform::{
+        sys::{TTY, path},
+        types::*,
+    },
 };
 
 use redox_path::RedoxStr;
@@ -187,7 +190,7 @@ pub fn execve(
             .map_err(|_| Error::new(EIO))?;
     }
 
-    let (args, envs): (Vec<_>, Vec<_>) = match arg_env {
+    let (args, mut envs): (Vec<_>, Vec<_>) = match arg_env {
         ArgEnv::C { mut argv, mut envp } => unsafe {
             // Arguments
             if interpreter_path.is_some() {
@@ -240,6 +243,12 @@ pub fn execve(
             (args, Vec::from(envs))
         }
     };
+
+    let tty_env;
+    if let Some(tty) = TTY.lock().take() {
+        tty_env = format!("TTY={tty}\0");
+        envs.push(tty_env.as_bytes());
+    }
 
     let sigprocmask = redox_rt::signal::get_sigmask().unwrap();
 
