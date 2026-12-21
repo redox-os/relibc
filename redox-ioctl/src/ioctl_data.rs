@@ -54,7 +54,7 @@ macro_rules! define_ioctl_data {
         };
 
         #[repr(C)]
-        pub struct ${concat(__, $mem_ty, Noncounted)} {
+        struct ${concat(__, $mem_ty, Noncounted)} {
             $($noncounted_field: $noncounted_ty,)*
         }
 
