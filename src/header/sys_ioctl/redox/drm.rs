@@ -58,11 +58,7 @@ impl Dev {
         Ok(Self { fd })
     }
 
-    unsafe fn read_write_ioctl<T: IoctlData>(
-        &self,
-        mut buf: IoctlBuffer,
-        func: u64,
-    ) -> Result<c_int> {
+    unsafe fn ioctl_rw<T: IoctlData>(&self, mut buf: IoctlBuffer, func: u64) -> Result<c_int> {
         let mut data = unsafe { buf.read::<T>() }?;
         let mut wire = unsafe { data.write() };
         let res = redox_rt::sys::sys_call_rw(
@@ -76,7 +72,7 @@ impl Dev {
         Ok(res as c_int)
     }
 
-    unsafe fn write_ioctl<T: IoctlData>(&self, buf: IoctlBuffer, func: u64) -> Result<c_int> {
+    unsafe fn ioctl_write<T: IoctlData>(&self, buf: IoctlBuffer, func: u64) -> Result<c_int> {
         let data = unsafe { buf.read::<T>() }?;
         let wire = unsafe { data.write() };
         let res = redox_rt::sys::sys_call_wo(
@@ -121,48 +117,56 @@ impl Dev {
 
 pub(super) unsafe fn ioctl(fd: c_int, func: u8, buf: IoctlBuffer) -> Result<c_int> {
     let dev = Dev::new(fd)?;
-    match func {
-        0x00 => unsafe { dev.read_write_ioctl::<drm_version>(buf, VERSION) },
-        0x01 => unsafe { dev.read_write_ioctl::<drm_unique>(buf, GET_UNIQUE) },
-        0x07 => unsafe { dev.read_write_ioctl::<drm_set_version>(buf, SET_VERSION) },
-        0x0C => unsafe { dev.read_write_ioctl::<drm_get_cap>(buf, GET_CAP) },
-        0x0D => unsafe { dev.write_ioctl::<drm_set_client_cap>(buf, SET_CLIENT_CAP) },
-        0x2D => unsafe { dev.prime_handle_to_fd(buf) },
-        0x2E => unsafe { dev.prime_fd_to_handle(buf) },
-        0xA0 => unsafe { dev.read_write_ioctl::<drm_mode_card_res>(buf, MODE_CARD_RES) },
-        0xA1 => unsafe { dev.read_write_ioctl::<drm_mode_crtc>(buf, MODE_GET_CRTC) },
-        0xA2 => unsafe { dev.read_write_ioctl::<drm_mode_crtc>(buf, MODE_SET_CRTC) },
-        0xA3 => unsafe { dev.write_ioctl::<drm_mode_cursor>(buf, MODE_CURSOR) },
-        0xA4 => unsafe { dev.write_ioctl::<drm_mode_crtc_lut>(buf, MODE_GETGAMMA) },
-        0xA5 => unsafe { dev.write_ioctl::<drm_mode_crtc_lut>(buf, MODE_SETGAMMA) },
-        0xA6 => unsafe { dev.read_write_ioctl::<drm_mode_get_encoder>(buf, MODE_GET_ENCODER) },
-        0xA7 => unsafe { dev.read_write_ioctl::<drm_mode_get_connector>(buf, MODE_GET_CONNECTOR) },
-        0xAA => unsafe { dev.read_write_ioctl::<drm_mode_get_property>(buf, MODE_GET_PROPERTY) },
-        0xAB => unsafe {
-            dev.read_write_ioctl::<drm_mode_connector_set_property>(buf, MODE_SET_PROPERTY)
+    match u64::from(func) {
+        VERSION => unsafe { dev.ioctl_rw::<drm_version>(buf, VERSION) },
+        GET_UNIQUE => unsafe { dev.ioctl_rw::<drm_unique>(buf, GET_UNIQUE) },
+        SET_VERSION => unsafe { dev.ioctl_rw::<drm_set_version>(buf, SET_VERSION) },
+        GET_CAP => unsafe { dev.ioctl_rw::<drm_get_cap>(buf, GET_CAP) },
+        SET_CLIENT_CAP => unsafe { dev.ioctl_write::<drm_set_client_cap>(buf, SET_CLIENT_CAP) },
+        PRIME_HANDLE_TO_FD => unsafe { dev.prime_handle_to_fd(buf) },
+        PRIME_FD_TO_HANDLE => unsafe { dev.prime_fd_to_handle(buf) },
+        MODE_CARD_RES => unsafe { dev.ioctl_rw::<drm_mode_card_res>(buf, MODE_CARD_RES) },
+        MODE_GET_CRTC => unsafe { dev.ioctl_rw::<drm_mode_crtc>(buf, MODE_GET_CRTC) },
+        MODE_SET_CRTC => unsafe { dev.ioctl_rw::<drm_mode_crtc>(buf, MODE_SET_CRTC) },
+        MODE_CURSOR => unsafe { dev.ioctl_write::<drm_mode_cursor>(buf, MODE_CURSOR) },
+        MODE_GETGAMMA => unsafe { dev.ioctl_write::<drm_mode_crtc_lut>(buf, MODE_GETGAMMA) },
+        MODE_SETGAMMA => unsafe { dev.ioctl_write::<drm_mode_crtc_lut>(buf, MODE_SETGAMMA) },
+        MODE_GET_ENCODER => unsafe { dev.ioctl_rw::<drm_mode_get_encoder>(buf, MODE_GET_ENCODER) },
+        MODE_GET_CONNECTOR => unsafe {
+            dev.ioctl_rw::<drm_mode_get_connector>(buf, MODE_GET_CONNECTOR)
         },
-        0xAC => unsafe { dev.read_write_ioctl::<drm_mode_get_blob>(buf, MODE_GET_PROP_BLOB) },
-        0xAD => unsafe { dev.read_write_ioctl::<drm_mode_fb_cmd>(buf, MODE_GET_FB) },
-        0xAE => unsafe { dev.read_write_ioctl::<drm_mode_fb_cmd>(buf, MODE_ADD_FB) },
-        0xAF => unsafe { dev.read_write_ioctl::<standin_for_uint>(buf, MODE_RM_FB) },
-        0xB0 => unsafe {
-            dev.read_write_ioctl::<drm_mode_crtc_page_flip_target>(buf, MODE_PAGE_FLIP)
+        MODE_GET_PROPERTY => unsafe {
+            dev.ioctl_rw::<drm_mode_get_property>(buf, MODE_GET_PROPERTY)
         },
-        0xB1 => unsafe { dev.read_write_ioctl::<drm_mode_fb_dirty_cmd>(buf, MODE_DIRTYFB) },
-        0xB2 => unsafe { dev.read_write_ioctl::<drm_mode_create_dumb>(buf, MODE_CREATE_DUMB) },
-        0xB3 => unsafe { dev.read_write_ioctl::<drm_mode_map_dumb>(buf, MODE_MAP_DUMB) },
-        0xB4 => unsafe { dev.read_write_ioctl::<drm_mode_destroy_dumb>(buf, MODE_DESTROY_DUMB) },
-        0xB5 => unsafe { dev.read_write_ioctl::<drm_mode_get_plane_res>(buf, MODE_GET_PLANE_RES) },
-        0xB6 => unsafe { dev.read_write_ioctl::<drm_mode_get_plane>(buf, MODE_GET_PLANE) },
-        0xB7 => unsafe { dev.read_write_ioctl::<drm_mode_set_plane>(buf, MODE_SET_PLANE) },
-        0xB8 => unsafe { dev.read_write_ioctl::<drm_mode_fb_cmd2>(buf, MODE_ADD_FB2) },
-        0xB9 => unsafe {
-            dev.read_write_ioctl::<drm_mode_obj_get_properties>(buf, MODE_OBJ_GET_PROPERTIES)
+        MODE_SET_PROPERTY => unsafe {
+            dev.ioctl_rw::<drm_mode_connector_set_property>(buf, MODE_SET_PROPERTY)
         },
-        0xBB => unsafe { dev.write_ioctl::<drm_mode_cursor2>(buf, MODE_CURSOR2) },
-        0xCE => unsafe { dev.read_write_ioctl::<drm_mode_fb_cmd2>(buf, MODE_GET_FB2) },
-        0xD0 => unsafe { dev.read_write_ioctl::<drm_mode_closefb>(buf, MODE_CLOSE_FB) },
-        0xD1 => unsafe { dev.write_ioctl::<drm_set_client_name>(buf, SET_CLIENT_NAME) },
+        MODE_GET_PROP_BLOB => unsafe { dev.ioctl_rw::<drm_mode_get_blob>(buf, MODE_GET_PROP_BLOB) },
+        MODE_GET_FB => unsafe { dev.ioctl_rw::<drm_mode_fb_cmd>(buf, MODE_GET_FB) },
+        MODE_ADD_FB => unsafe { dev.ioctl_rw::<drm_mode_fb_cmd>(buf, MODE_ADD_FB) },
+        MODE_RM_FB => unsafe { dev.ioctl_rw::<standin_for_uint>(buf, MODE_RM_FB) },
+        MODE_PAGE_FLIP => unsafe {
+            dev.ioctl_rw::<drm_mode_crtc_page_flip_target>(buf, MODE_PAGE_FLIP)
+        },
+        MODE_DIRTYFB => unsafe { dev.ioctl_rw::<drm_mode_fb_dirty_cmd>(buf, MODE_DIRTYFB) },
+        MODE_CREATE_DUMB => unsafe { dev.ioctl_rw::<drm_mode_create_dumb>(buf, MODE_CREATE_DUMB) },
+        MODE_MAP_DUMB => unsafe { dev.ioctl_rw::<drm_mode_map_dumb>(buf, MODE_MAP_DUMB) },
+        MODE_DESTROY_DUMB => unsafe {
+            dev.ioctl_rw::<drm_mode_destroy_dumb>(buf, MODE_DESTROY_DUMB)
+        },
+        MODE_GET_PLANE_RES => unsafe {
+            dev.ioctl_rw::<drm_mode_get_plane_res>(buf, MODE_GET_PLANE_RES)
+        },
+        MODE_GET_PLANE => unsafe { dev.ioctl_rw::<drm_mode_get_plane>(buf, MODE_GET_PLANE) },
+        MODE_SET_PLANE => unsafe { dev.ioctl_rw::<drm_mode_set_plane>(buf, MODE_SET_PLANE) },
+        MODE_ADD_FB2 => unsafe { dev.ioctl_rw::<drm_mode_fb_cmd2>(buf, MODE_ADD_FB2) },
+        MODE_OBJ_GET_PROPERTIES => unsafe {
+            dev.ioctl_rw::<drm_mode_obj_get_properties>(buf, MODE_OBJ_GET_PROPERTIES)
+        },
+        MODE_CURSOR2 => unsafe { dev.ioctl_write::<drm_mode_cursor2>(buf, MODE_CURSOR2) },
+        MODE_GET_FB2 => unsafe { dev.ioctl_rw::<drm_mode_fb_cmd2>(buf, MODE_GET_FB2) },
+        MODE_CLOSE_FB => unsafe { dev.ioctl_rw::<drm_mode_closefb>(buf, MODE_CLOSE_FB) },
+        SET_CLIENT_NAME => unsafe { dev.ioctl_write::<drm_set_client_name>(buf, SET_CLIENT_NAME) },
         _ => {
             todo_skip!(
                 0,
