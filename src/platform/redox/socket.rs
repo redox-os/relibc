@@ -584,17 +584,9 @@ impl PalSocket for Sys {
         let _siglock = tmp_disable_signals();
         match extract_sa_family(address_raw)? {
             AF_INET => {
-                let sa =
-                    plain::from_bytes::<sockaddr_in>(address_raw).map_err(|_| Errno(EINVAL))?;
-
-                let local_addr = redox_protocols::protocol::InAddr {
-                    addr: sa.sin_addr.s_addr.to_ne_bytes(),
-                    port: u16::from_be(sa.sin_port),
-                };
-
                 redox_rt::sys::sys_call_wo(
                     socket as usize,
-                    unsafe { plain::as_bytes(&local_addr) },
+                    address_raw,
                     CallFlags::empty(),
                     &[SocketCall::Bind as u64],
                 )?;
@@ -669,17 +661,9 @@ impl PalSocket for Sys {
     fn connect(socket: c_int, address_raw: &[u8]) -> Result<c_int> {
         match extract_sa_family(address_raw)? {
             AF_INET => {
-                let sa =
-                    plain::from_bytes::<sockaddr_in>(address_raw).map_err(|_| Errno(EINVAL))?;
-
-                let peer_addr = redox_protocols::protocol::InAddr {
-                    addr: sa.sin_addr.s_addr.to_ne_bytes(),
-                    port: u16::from_be(sa.sin_port),
-                };
-
                 redox_rt::sys::sys_call_wo(
                     socket as usize,
-                    unsafe { plain::as_bytes(&peer_addr) },
+                    address_raw,
                     CallFlags::empty(),
                     &[SocketCall::Connect as u64],
                 )?;
