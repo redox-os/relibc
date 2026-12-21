@@ -50,7 +50,7 @@ macro_rules! define_ioctl_data {
     ) => {
         // FIXME check ioctl_ty doesn't have padding
         const _: $ioctl_ty = $ioctl_ty {
-            $($ioctl_field: unsafe { mem::zeroed::<$ioctl_field_ty>() },)*
+            $($ioctl_field: unsafe { core::mem::zeroed::<$ioctl_field_ty>() },)*
         };
 
         #[repr(C)]
@@ -64,14 +64,14 @@ macro_rules! define_ioctl_data {
         }
 
         impl $crate::ioctl_data::IoctlData for $ioctl_ty {
-            unsafe fn write(&self) -> Vec<u8> {
+            unsafe fn write(&self) -> alloc::vec::Vec<u8> {
                 let noncounted_fields = ${concat(__, $mem_ty, Noncounted)} {
                     $($noncounted_field: self.$noncounted_field,)*
                 };
                 // FIXME use Vec::with_capacity
-                let mut data = Vec::<u8>::new();
+                let mut data = alloc::vec::Vec::<u8>::new();
                 data.extend_from_slice(&unsafe {
-                    mem::transmute::<
+                    core::mem::transmute::<
                         ${concat(__, $mem_ty, Noncounted)},
                         [u8; size_of::<${concat(__, $mem_ty, Noncounted)}>()],
                     >(noncounted_fields)
@@ -83,11 +83,11 @@ macro_rules! define_ioctl_data {
                             #[allow(clippy::ptr_cast_constness)]
                             // can't use expect with reason because lint doesn't trigger on all arches
                             // can't use cfg as applying lint on riscv64/aarch64 fails as self.$counted_field is u64
-                            slice::from_raw_parts(self.$counted_field as *const u8, size)
+                            core::slice::from_raw_parts(self.$counted_field as *const u8, size)
                         };
                         data.extend_from_slice(&$counted_field);
                     } else {
-                        data.extend(iter::repeat(0u8).take(size));
+                        data.extend(core::iter::repeat(0u8).take(size));
                     };
 
                 )*
@@ -104,7 +104,7 @@ macro_rules! define_ioctl_data {
                     let $counted_field = buf.split_off(..size).unwrap();
                     if self.$counted_field as usize != 0 {
                         unsafe {
-                            slice::from_raw_parts_mut(self.$counted_field as *mut u8, size).copy_from_slice($counted_field);
+                            core::slice::from_raw_parts_mut(self.$counted_field as *mut u8, size).copy_from_slice($counted_field);
                         }
                     }
                 )*
@@ -129,7 +129,7 @@ macro_rules! define_ioctl_data {
                     let $counted_field = buf.split_off_mut(..noncounted_fields.$counted_by as usize * size_of::<$el>())
                         .ok_or(syscall::Error::new(syscall::EINVAL))?;
                     let $counted_field = unsafe {
-                        slice::from_raw_parts_mut(core::ptr::from_mut($counted_field).cast::<$el>(), noncounted_fields.$counted_by as usize)
+                        core::slice::from_raw_parts_mut(core::ptr::from_mut($counted_field).cast::<$el>(), noncounted_fields.$counted_by as usize)
                     };
                 )*
 
@@ -161,7 +161,7 @@ macro_rules! define_ioctl_data {
                 }
 
                 pub fn ${concat(set_, $counted_field)}(&mut self, data: &[$el]) {
-                    let copied_count = cmp::min(data.len(), self.$counted_field.len());
+                    let copied_count = core::cmp::min(data.len(), self.$counted_field.len());
                     self.$counted_field[..copied_count].copy_from_slice(&data[..copied_count]);
                     self.noncounted_fields.$counted_by = data.len() as _;
                 }
