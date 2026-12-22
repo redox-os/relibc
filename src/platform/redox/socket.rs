@@ -566,7 +566,7 @@ unsafe fn deserialize_ancillary_data_from_stream(
 
 impl PalSocket for Sys {
     fn accept(socket: c_int, address_dst_opt: Option<&mut [u8]>) -> Result<(c_int, socklen_t)> {
-        let stream = redox_rt::sys::dup(socket as usize, b"listen")?;
+        let stream = redox_rt::sys::dup(socket as usize, b"accept")?;
         let true_addr_len = match address_dst_opt {
             Some(address_dst) => match Self::getpeername(stream as c_int, address_dst) {
                 Ok(len) => len,
@@ -582,100 +582,105 @@ impl PalSocket for Sys {
 
     fn bind(socket: c_int, address_raw: &[u8]) -> Result<()> {
         let _siglock = tmp_disable_signals();
-        match extract_sa_family(address_raw)? {
-            AF_INET => {
-                (bind_or_connect_into(SocketCall::Bind, socket, address_raw))?;
-            }
-            AF_UNIX => {
-                let path_bytes = address_raw
-                    .get(mem::offset_of!(sockaddr_un, sun_path)..)
-                    .ok_or(Errno(EINVAL))?;
-                let path_len = path_bytes
-                    .iter()
-                    .position(|c| *c == 0)
-                    .unwrap_or(path_bytes.len());
-                let path = str::from_utf8(&path_bytes[..path_len]).map_err(|_| Errno(EINVAL))?;
+        if extract_sa_family(address_raw)? == AF_UNIX {
+            let path_bytes = address_raw
+                .get(mem::offset_of!(sockaddr_un, sun_path)..)
+                .ok_or(Errno(EINVAL))?;
+            let path_len = path_bytes
+                .iter()
+                .position(|c| *c == 0)
+                .unwrap_or(path_bytes.len());
+            let path = str::from_utf8(&path_bytes[..path_len]).map_err(|_| Errno(EINVAL))?;
 
-                log::trace!("bind(): path: {:?}", path);
+            log::trace!("bind(): path: {:?}", path);
 
-                let path = RedoxStr::new(path).ok_or(Errno(EINVAL))?;
-                let (dir_path, fd_path) = dir_path_and_fd_path(path)?;
+            let path = RedoxStr::new(path).ok_or(Errno(EINVAL))?;
+            let (dir_path, fd_path) = dir_path_and_fd_path(path)?;
 
-                redox_rt::sys::sys_call_wo(
-                    socket as usize,
-                    fd_path.as_ref().as_bytes(),
-                    CallFlags::empty(),
-                    &[SocketCall::Bind as u64],
+            redox_rt::sys::sys_call_wo(
+                socket as usize,
+                fd_path.as_ref().as_bytes(),
+                CallFlags::empty(),
+                &[SocketCall::Bind as u64],
+            )?;
+
+            let dir_path: Cow<'_, str> = dir_path.into();
+            let fs_bind_result = (|| -> Result<()> {
+                let dirfd = FdGuard::open_into_upper(
+                    &dir_path,
+                    syscall::O_RDONLY | syscall::O_DIRECTORY | O_CLOEXEC,
                 )?;
+                let fd_to_send = FdGuard::new(redox_rt::sys::dup_into_upper(
+                    socket as usize,
+                    b"entrypoint",
+                )?)
+                .to_upper()
+                .unwrap();
+                dirfd.call_wo(
+                    &fd_to_send.as_raw_fd().to_ne_bytes(),
+                    syscall::CallFlags::FD,
+                    &[],
+                )?;
+                Ok(())
+            })();
 
-                let dir_path: Cow<'_, str> = dir_path.into();
-                let fs_bind_result = (|| -> Result<()> {
-                    let dirfd = FdGuard::open_into_upper(
-                        &dir_path,
-                        syscall::O_RDONLY | syscall::O_DIRECTORY | O_CLOEXEC,
-                    )?;
-                    let fd_to_send = FdGuard::new(redox_rt::sys::dup_into_upper(
-                        socket as usize,
-                        b"entrypoint",
-                    )?)
-                    .to_upper()
-                    .unwrap();
-                    dirfd.call_wo(
-                        &fd_to_send.as_raw_fd().to_ne_bytes(),
-                        syscall::CallFlags::FD,
-                        &[],
-                    )?;
-                    Ok(())
-                })();
-
-                if let Err(original_error) = fs_bind_result {
-                    if let Err(unbind_error) = redox_rt::sys::sys_call_wo(
-                        socket as usize,
-                        &[],
-                        CallFlags::empty(),
-                        &[SocketCall::Unbind as u64],
-                    ) {
-                        todo_error!(
-                            0,
-                            unbind_error,
-                            "bind: CRITICAL: failed to unbind socket after a failed transaction"
-                        );
-                    }
-
-                    return Err(original_error);
+            if let Err(original_error) = fs_bind_result {
+                if let Err(unbind_error) = redox_rt::sys::sys_call_wo(
+                    socket as usize,
+                    &[],
+                    CallFlags::empty(),
+                    &[SocketCall::Unbind as u64],
+                ) {
+                    todo_error!(
+                        0,
+                        unbind_error,
+                        "bind: CRITICAL: failed to unbind socket after a failed transaction"
+                    );
                 }
-            }
-            _ => {
-                return Err(Errno(EAFNOSUPPORT));
-            }
-        };
 
-        Ok(())
+                return Err(original_error);
+            }
+
+            Ok(())
+        } else {
+            redox_rt::sys::sys_call_wo(
+                socket as usize,
+                address_raw,
+                CallFlags::empty(),
+                &[SocketCall::Bind as u64],
+            )?;
+
+            Ok(())
+        }
     }
 
     fn connect(socket: c_int, address_raw: &[u8]) -> Result<c_int> {
-        match extract_sa_family(address_raw)? {
-            AF_INET => bind_or_connect_into(SocketCall::Connect, socket, address_raw),
-            AF_UNIX => {
-                let path_bytes = address_raw
-                    .get(mem::offset_of!(sockaddr_un, sun_path)..)
-                    .ok_or(Errno(EINVAL))?;
-                let path_cstr =
-                    CStr::from_chars_until_nul(path_bytes).map_err(|_| Errno(EINVAL))?;
+        if extract_sa_family(address_raw)? == AF_UNIX {
+            let path_bytes = address_raw
+                .get(mem::offset_of!(sockaddr_un, sun_path)..)
+                .ok_or(Errno(EINVAL))?;
+            let path_cstr = CStr::from_chars_until_nul(path_bytes).map_err(|_| Errno(EINVAL))?;
 
-                let socket_file_fd = Sys::open(path_cstr, fcntl::O_RDWR, 0)?;
-                let socket_file_fd = FdGuard::new(socket_file_fd as usize);
+            let socket_file_fd = Sys::open(path_cstr, fcntl::O_RDWR, 0)?;
+            let socket_file_fd = FdGuard::new(socket_file_fd as usize);
 
-                redox_rt::sys::sys_call_wo(
-                    &[socket as usize, socket_file_fd.as_raw_fd()][..],
-                    &[],
-                    CallFlags::empty(),
-                    &[SocketCall::Connect as u64],
-                )?;
-                Result::<c_int, Errno>::Ok(0)
-            }
-            AF_UNSPEC => bind_or_connect_into(SocketCall::Connect, socket, address_raw),
-            _ => Err(Errno(EAFNOSUPPORT)),
+            redox_rt::sys::sys_call_wo(
+                &[socket as usize, socket_file_fd.as_raw_fd()][..],
+                &[],
+                CallFlags::empty(),
+                &[SocketCall::Connect as u64],
+            )?;
+
+            Ok(0)
+        } else {
+            redox_rt::sys::sys_call_wo(
+                socket as usize,
+                address_raw,
+                CallFlags::empty(),
+                &[SocketCall::Connect as u64],
+            )?;
+
+            Ok(0)
         }
     }
 
@@ -754,8 +759,12 @@ impl PalSocket for Sys {
         Err(Errno(ENOSYS))
     }
 
-    #[expect(unused_variables, reason = "Redox has no need to listen")]
     fn listen(socket: c_int, backlog: c_int) -> Result<()> {
+        redox_rt::sys::sys_call(
+            socket as usize,
+            CallFlags::empty(),
+            &[SocketCall::Listen as u64, backlog as u64],
+        )?;
         Ok(())
     }
 

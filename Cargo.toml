@@ -71,7 +71,7 @@ bitflags = "2"
 ioslice = { version = "0.6", default-features = false }
 plain = "0.2"
 redox-path = "0.4.1"
-redox_protocols = { package = "libredox", version = "0.2.2", default-features = false, features = ["protocol"] }
+redox_protocols = { package = "libredox", version = "0.2.3", default-features = false, features = ["protocol"] }
 redox_syscall = "0.10"
 
 [build-dependencies]
