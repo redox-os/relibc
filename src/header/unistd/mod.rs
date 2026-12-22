@@ -759,6 +759,16 @@ pub extern "C" fn getsid(pid: pid_t) -> pid_t {
     Sys::getsid(pid).or_minus_one_errno()
 }
 
+// TODO should be guarded by _GNU_SOURCE
+// TODO port tgkill now that gettid is available
+/// Non-POSIX, see <https://man7.org/linux/man-pages/man2/gettid.2.html>
+///
+/// Returns the thread ID
+#[unsafe(no_mangle)]
+pub extern "C" fn gettid() -> pid_t {
+    Sys::gettid()
+}
+
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/getuid.html>.
 #[unsafe(no_mangle)]
 pub extern "C" fn getuid() -> uid_t {
