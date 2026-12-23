@@ -72,7 +72,7 @@ define_ioctl_data! {
     }
 }
 
-pub const MODE_CARD_RES: u64 = 0xA0;
+pub const MODE_GETRESOURCES: u64 = 0xA0;
 define_ioctl_data! {
     struct drm_mode_card_res, DrmModeCardRes {
         fb_id_ptr: u64 [array<u32, count_fbs>],
@@ -131,7 +131,7 @@ define_ioctl_data! {
     }
 }
 
-pub const MODE_GET_ENCODER: u64 = 0xA6;
+pub const MODE_GETENCODER: u64 = 0xA6;
 define_ioctl_data! {
     struct drm_mode_get_encoder, DrmModeGetEncoder {
         encoder_id: u32,
@@ -142,7 +142,7 @@ define_ioctl_data! {
     }
 }
 
-pub const MODE_GET_CONNECTOR: u64 = 0xA7;
+pub const MODE_GETCONNECTOR: u64 = 0xA7;
 define_ioctl_data! {
     struct drm_mode_get_connector, DrmModeGetConnector {
         encoders_ptr: u64 [array<u32, count_encoders>],
@@ -164,7 +164,7 @@ define_ioctl_data! {
     }
 }
 
-pub const MODE_GET_PROPERTY: u64 = 0xAA;
+pub const MODE_GETPROPERTY: u64 = 0xAA;
 define_ioctl_data! {
     struct drm_mode_get_property, DrmModeGetProperty {
         values_ptr: u64 [array<u64, count_values>],
@@ -177,7 +177,7 @@ define_ioctl_data! {
     }
 }
 
-pub const MODE_SET_PROPERTY: u64 = 0xAB;
+pub const MODE_SETPROPERTY: u64 = 0xAB;
 define_ioctl_data! {
     struct drm_mode_connector_set_property, DrmModeConnectorSetProperty {
         value: u64,
@@ -186,7 +186,7 @@ define_ioctl_data! {
     }
 }
 
-pub const MODE_GET_PROP_BLOB: u64 = 0xAC;
+pub const MODE_GETPROPBLOB: u64 = 0xAC;
 define_ioctl_data! {
     struct drm_mode_get_blob, DrmModeGetBlob {
         blob_id: u32,
@@ -195,8 +195,8 @@ define_ioctl_data! {
     }
 }
 
-pub const MODE_GET_FB: u64 = 0xAD;
-pub const MODE_ADD_FB: u64 = 0xAE;
+pub const MODE_GETFB: u64 = 0xAD;
+pub const MODE_ADDFB: u64 = 0xAE;
 define_ioctl_data! {
     struct drm_mode_fb_cmd, DrmModeFbCmd {
         fb_id: u32,
@@ -209,7 +209,7 @@ define_ioctl_data! {
     }
 }
 
-pub const MODE_RM_FB: u64 = 0xAF;
+pub const MODE_RMFB: u64 = 0xAF;
 define_ioctl_data! {
     struct standin_for_uint, StandinForUint {
         inner: c_uint,
@@ -273,7 +273,7 @@ define_ioctl_data! {
     }
 }
 
-pub const MODE_GET_PLANE_RES: u64 = 0xB5;
+pub const MODE_GETPLANERESOURCES: u64 = 0xB5;
 define_ioctl_data! {
     struct drm_mode_get_plane_res, DrmModeGetPlaneRes {
         plane_id_ptr: u64 [array<u32, count_planes>],
@@ -281,7 +281,7 @@ define_ioctl_data! {
     }
 }
 
-pub const MODE_GET_PLANE: u64 = 0xB6;
+pub const MODE_GETPLANE: u64 = 0xB6;
 define_ioctl_data! {
     struct drm_mode_get_plane, DrmModeGetPlane {
         plane_id: u32,
@@ -294,7 +294,7 @@ define_ioctl_data! {
     }
 }
 
-pub const MODE_SET_PLANE: u64 = 0xB7;
+pub const MODE_SETPLANE: u64 = 0xB7;
 define_ioctl_data! {
     struct drm_mode_set_plane, DrmModeSetPlane {
         plane_id: u32,
@@ -312,9 +312,22 @@ define_ioctl_data! {
     }
 }
 
-pub const MODE_ADD_FB2: u64 = 0xB8;
+pub const MODE_ADDFB2: u64 = 0xB8;
+define_ioctl_data! {
+    struct drm_mode_fb_cmd2, DrmModeFbCmd2 {
+        fb_id: u32,
+        width: u32,
+        height: u32,
+        pixel_format: u32,
+        flags: u32,
+        handles: [u32; 4],
+        pitches: [u32; 4],
+        offsets: [u32; 4],
+        modifier: [u64; 4],
+    }
+}
 
-pub const MODE_OBJ_GET_PROPERTIES: u64 = 0xB9;
+pub const MODE_OBJ_GETPROPERTIES: u64 = 0xB9;
 define_ioctl_data! {
     struct drm_mode_obj_get_properties, DrmModeObjGetProperties {
         props_ptr: u64 [array<u32, count_props>],
@@ -340,20 +353,7 @@ define_ioctl_data! {
     }
 }
 
-pub const MODE_GET_FB2: u64 = 0xCE;
-define_ioctl_data! {
-    struct drm_mode_fb_cmd2, DrmModeFbCmd2 {
-        fb_id: u32,
-        width: u32,
-        height: u32,
-        pixel_format: u32,
-        flags: u32,
-        handles: [u32; 4],
-        pitches: [u32; 4],
-        offsets: [u32; 4],
-        modifier: [u64; 4],
-    }
-}
+pub const MODE_GETFB2: u64 = 0xCE;
 
 pub const MODE_CLOSE_FB: u64 = 0xD0;
 define_ioctl_data! {
