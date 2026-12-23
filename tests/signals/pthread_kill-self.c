@@ -1,3 +1,4 @@
+#include <assert.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <signal.h>
@@ -13,6 +14,7 @@
 sem_t sem_main;
 sem_t sem_thread;
 volatile sig_atomic_t handler_called = 0;
+volatile pthread_t handler_pthread = NULL;
 
 struct signal {
 	int signum;
@@ -21,6 +23,7 @@ struct signal {
 void handler(int sig) {
 	(void) sig;
 	handler_called = 1;
+	assert(pthread_equal(pthread_self(), handler_pthread));
 	return;
 }
 
@@ -31,16 +34,16 @@ void *a_thread_func( void *arg)
 	act.sa_handler = handler;
 	sigemptyset(&act.sa_mask);
 	sigaction(((struct signal *)arg)->signum, &act, 0);
+	handler_pthread = pthread_self();
 
 	sem_post(&sem_main);
 	sem_wait(&sem_thread);
 	// pthread_kill here
 	sem_wait(&sem_thread);
 
-	// sleep(50);
+	while(handler_called==0)
+		usleep(20000);
 
-	handler_called=-1;
-	pthread_exit(0);
 	return NULL;
 }
 
@@ -65,19 +68,12 @@ int pthread_kill_test1(int signum)
 
 	usleep(20000);
 	sem_post(&sem_thread);
-	
-	while(handler_called==0)
-		usleep(20000);
-
-	ERROR_IF(pthread_kill, handler_called, == -1);
-	ERROR_IF(pthread_kill, handler_called, == 0);
 	pthread_join(new_th, NULL);
 
 	sem_post(&sem_thread);
 	sem_destroy(&sem_main);
 	sem_destroy(&sem_thread);
 
-	handler_called = 0;
 	return EXIT_SUCCESS;
 }
 
