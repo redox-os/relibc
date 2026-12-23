@@ -130,9 +130,9 @@ pub(super) unsafe fn ioctl(fd: c_int, func: u8, buf: IoctlBuffer) -> Result<c_in
             MODE_GETRESOURCES => dev.ioctl_rw::<drm_mode_card_res>(buf, MODE_GETRESOURCES),
             MODE_GET_CRTC => dev.ioctl_rw::<drm_mode_crtc>(buf, MODE_GET_CRTC),
             MODE_SET_CRTC => dev.ioctl_rw::<drm_mode_crtc>(buf, MODE_SET_CRTC),
-            MODE_CURSOR => dev.ioctl_write::<drm_mode_cursor>(buf, MODE_CURSOR),
-            MODE_GETGAMMA => dev.ioctl_write::<drm_mode_crtc_lut>(buf, MODE_GETGAMMA),
-            MODE_SETGAMMA => dev.ioctl_write::<drm_mode_crtc_lut>(buf, MODE_SETGAMMA),
+            MODE_CURSOR => dev.ioctl_rw::<drm_mode_cursor>(buf, MODE_CURSOR),
+            MODE_GETGAMMA => dev.ioctl_rw::<drm_mode_crtc_lut>(buf, MODE_GETGAMMA),
+            MODE_SETGAMMA => dev.ioctl_rw::<drm_mode_crtc_lut>(buf, MODE_SETGAMMA),
             MODE_GETENCODER => dev.ioctl_rw::<drm_mode_get_encoder>(buf, MODE_GETENCODER),
             MODE_GETCONNECTOR => dev.ioctl_rw::<drm_mode_get_connector>(buf, MODE_GETCONNECTOR),
             MODE_GETPROPERTY => dev.ioctl_rw::<drm_mode_get_property>(buf, MODE_GETPROPERTY),
@@ -157,10 +157,10 @@ pub(super) unsafe fn ioctl(fd: c_int, func: u8, buf: IoctlBuffer) -> Result<c_in
             MODE_OBJ_GETPROPERTIES => {
                 dev.ioctl_rw::<drm_mode_obj_get_properties>(buf, MODE_OBJ_GETPROPERTIES)
             }
-            MODE_CURSOR2 => dev.ioctl_write::<drm_mode_cursor2>(buf, MODE_CURSOR2),
+            MODE_CURSOR2 => dev.ioctl_rw::<drm_mode_cursor2>(buf, MODE_CURSOR2),
             MODE_GETFB2 => dev.ioctl_rw::<drm_mode_fb_cmd2>(buf, MODE_GETFB2),
             MODE_CLOSE_FB => dev.ioctl_rw::<drm_mode_closefb>(buf, MODE_CLOSE_FB),
-            SET_CLIENT_NAME => dev.ioctl_write::<drm_set_client_name>(buf, SET_CLIENT_NAME),
+            SET_CLIENT_NAME => dev.ioctl_rw::<drm_set_client_name>(buf, SET_CLIENT_NAME),
             _ => {
                 todo_skip!(
                     0,
