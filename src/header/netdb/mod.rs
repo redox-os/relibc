@@ -7,6 +7,7 @@ mod dns;
 use core::{cell::Cell, fmt::Write, mem, net::Ipv4Addr, ptr, str};
 
 use alloc::{boxed::Box, string::ToString};
+use zerocopy::IntoBytes;
 
 use crate::{
     c_str::{CStr, OwnedThinCStr},
@@ -603,9 +604,7 @@ fn getaddrinfo_inner(
         ai_family = AF_INET;
         ai_protocol = 0;
 
-        let mut sockaddr = vec![0_u8; size_of::<sockaddr_in>()].into_boxed_slice();
-
-        *plain::from_mut_bytes(&mut sockaddr).unwrap() = sockaddr_in {
+        let sockaddr = sockaddr_in {
             sin_family: sa_family_t::try_from(ai_family).expect("AF_INET is positive"),
             sin_port: htons(port),
             sin_addr: in_addr,
@@ -627,7 +626,7 @@ fn getaddrinfo_inner(
             family: ai_family,
             socktype: ai_socktype,
             protocol: ai_protocol,
-            sockaddr,
+            sockaddr: sockaddr.as_bytes().into(),
             canonname: ai_canonname,
         }));
 

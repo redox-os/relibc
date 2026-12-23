@@ -4,6 +4,8 @@
 
 #![allow(non_camel_case_types)]
 
+use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
+
 use crate::{
     header::{bits_safamily_t::sa_family_t, sys_socket::sockaddr_storage},
     platform::types::{c_char, c_int},
@@ -16,30 +18,31 @@ pub type in_port_t = u16;
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/netinet_in.h.html>.
 #[repr(C)]
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, IntoBytes, FromBytes, Immutable, KnownLayout)]
 pub struct in_addr {
     pub s_addr: in_addr_t,
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/netinet_in.h.html>.
 #[repr(C)]
+#[derive(Debug, Clone, Default, IntoBytes, FromBytes, Immutable, KnownLayout)]
 pub struct in6_addr {
     pub s6_addr: [u8; 16],
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/netinet_in.h.html>.
 #[repr(C)]
-#[derive(Debug, Default)]
+#[derive(Debug, Default, IntoBytes, FromBytes, Immutable, KnownLayout)]
 pub struct sockaddr_in {
     pub sin_family: sa_family_t,
     pub sin_port: in_port_t,
     pub sin_addr: in_addr,
     pub sin_zero: [c_char; 8],
 }
-unsafe impl plain::Plain for sockaddr_in {}
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/netinet_in.h.html>.
 #[repr(C)]
+#[derive(IntoBytes, FromBytes, Immutable)]
 pub struct sockaddr_in6 {
     pub sin6_family: sa_family_t,
     pub sin6_port: in_port_t,
@@ -47,7 +50,6 @@ pub struct sockaddr_in6 {
     pub sin6_addr: in6_addr,
     pub sin6_scope_id: u32,
 }
-unsafe impl plain::Plain for sockaddr_in6 {}
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/netinet_in.h.html>.
 #[repr(C)]
