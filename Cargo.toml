@@ -81,7 +81,7 @@ cc = "1"
 bitflags.workspace = true
 arrayvec = { version = "0.7.6", default-features = false }
 cbitset = "0.2"
-posix-regex = { version = "0.1.4", features = ["no_std"] }
+posix-regex = { version = "0.2", features = ["no_std"] }
 
 rand = { version = "0.10", default-features = false }
 rand_xorshift = "0.5"
