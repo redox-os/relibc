@@ -1,14 +1,15 @@
 use core::ffi::{c_char, c_int, c_uint};
 
 pub use drm_sys::{
-    __kernel_size_t, DRM_PROP_NAME_LEN, drm_clip_rect, drm_get_cap, drm_mode_card_res,
-    drm_mode_closefb, drm_mode_connector_set_property, drm_mode_create_dumb, drm_mode_crtc,
-    drm_mode_crtc_lut, drm_mode_crtc_page_flip_target, drm_mode_cursor, drm_mode_cursor2,
-    drm_mode_destroy_dumb, drm_mode_fb_cmd, drm_mode_fb_cmd2, drm_mode_fb_dirty_cmd,
-    drm_mode_get_blob, drm_mode_get_connector, drm_mode_get_encoder, drm_mode_get_plane,
-    drm_mode_get_plane_res, drm_mode_get_property, drm_mode_map_dumb, drm_mode_modeinfo,
-    drm_mode_obj_get_properties, drm_mode_property_enum, drm_mode_set_plane, drm_prime_handle,
-    drm_set_client_cap, drm_set_client_name, drm_set_version, drm_unique, drm_version,
+    __kernel_size_t, DRM_PROP_NAME_LEN, drm_clip_rect, drm_gem_close, drm_get_cap,
+    drm_mode_card_res, drm_mode_closefb, drm_mode_connector_set_property, drm_mode_create_dumb,
+    drm_mode_crtc, drm_mode_crtc_lut, drm_mode_crtc_page_flip_target, drm_mode_cursor,
+    drm_mode_cursor2, drm_mode_destroy_dumb, drm_mode_fb_cmd, drm_mode_fb_cmd2,
+    drm_mode_fb_dirty_cmd, drm_mode_get_blob, drm_mode_get_connector, drm_mode_get_encoder,
+    drm_mode_get_plane, drm_mode_get_plane_res, drm_mode_get_property, drm_mode_map_dumb,
+    drm_mode_modeinfo, drm_mode_obj_get_properties, drm_mode_property_enum, drm_mode_set_plane,
+    drm_prime_handle, drm_set_client_cap, drm_set_client_name, drm_set_version, drm_unique,
+    drm_version,
 };
 
 pub const VERSION: u64 = 0;
@@ -41,6 +42,14 @@ define_ioctl_data! {
         drm_di_minor: c_int,
         drm_dd_major: c_int,
         drm_dd_minor: c_int,
+    }
+}
+
+pub const GEM_CLOSE: u64 = 0x09;
+define_ioctl_data! {
+    struct drm_gem_close, DrmGemClose {
+        handle: u32,
+        pad: u32,
     }
 }
 

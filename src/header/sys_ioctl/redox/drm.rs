@@ -121,6 +121,7 @@ pub(super) unsafe fn ioctl(fd: c_int, func: u8, buf: IoctlBuffer) -> Result<c_in
         VERSION => unsafe { dev.ioctl_rw::<drm_version>(buf, VERSION) },
         GET_UNIQUE => unsafe { dev.ioctl_rw::<drm_unique>(buf, GET_UNIQUE) },
         SET_VERSION => unsafe { dev.ioctl_rw::<drm_set_version>(buf, SET_VERSION) },
+        GEM_CLOSE => unsafe { dev.ioctl_write::<drm_gem_close>(buf, GEM_CLOSE) },
         GET_CAP => unsafe { dev.ioctl_rw::<drm_get_cap>(buf, GET_CAP) },
         SET_CLIENT_CAP => unsafe { dev.ioctl_write::<drm_set_client_cap>(buf, SET_CLIENT_CAP) },
         PRIME_HANDLE_TO_FD => unsafe { dev.prime_handle_to_fd(buf) },
