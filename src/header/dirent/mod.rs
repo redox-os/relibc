@@ -53,9 +53,10 @@ const INITIAL_BUFSIZE: usize = 512;
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/dirent.h.html>.
 ///
-/// A type representing a directory stream.
-// No repr(C) needed, as this is a completely opaque struct. Being accessed as a pointer, in C it's
-// just defined as `struct DIR`.
+/// A type representing a directory stream, which is an ordered sequence of all
+/// the directory entries in a particular directory.
+// No repr(C) needed, as this is a completely opaque struct. Being accessed as
+// a pointer, in C it's just defined as `struct DIR`.
 pub struct DIR {
     file: File,
     buf: Vec<u8>,
@@ -219,20 +220,37 @@ const _: () = {
 };
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/alphasort.html>.
+///
+/// The `alphasort()` function can be used as the comparison function for the
+/// `scandir()` function to sort the directory entries, `d1` and `d2`, into
+/// alphabetical order. Sorting happens as if by calling the `strcoll()`
+/// function on the `d_name` element of the `dirent` structures passed as the
+/// two parameters.
+///
+/// Returns an integer greater than, equal to, or less than 0, according to
+/// whether the name of the directory entry pointed to by `d1` is lexically
+/// greater than, equal to, or less than the directory pointed to by `d2` when
+/// both are interpreted as appropriate to the current locale.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn alphasort(first: *mut *const dirent, second: *mut *const dirent) -> c_int {
-    unsafe { string::strcoll((**first).d_name.as_ptr(), (**second).d_name.as_ptr()) }
+pub unsafe extern "C" fn alphasort(d1: *mut *const dirent, d2: *mut *const dirent) -> c_int {
+    unsafe { string::strcoll((**d1).d_name.as_ptr(), (**d2).d_name.as_ptr()) }
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/closedir.html>.
+///
+/// Closes the directory stream referred to by the argument `dirp`.
+///
+/// Upon success, returns 0. Upon failure, returns -1 and sets `errno` to
+/// indicate the error.
 #[unsafe(no_mangle)]
-pub extern "C" fn closedir(dir: Box<DIR>) -> c_int {
-    dir.close().map(|()| 0).or_minus_one_errno()
+pub extern "C" fn closedir(dirp: Box<DIR>) -> c_int {
+    dirp.close().map(|()| 0).or_minus_one_errno()
 }
 
-/// See <https://man.freebsd.org/cgi/man.cgi?query=fdopendir&sektion=3>
+/// Non-POSIX, see <https://man.freebsd.org/cgi/man.cgi?query=fdopendir&sektion=3>.
 ///
-/// FreeBSD extension that transfers ownership of the directory file descriptor to the user.
+/// FreeBSD extension that transfers ownership of the directory file descriptor
+/// to the user.
 ///
 /// It doesn't matter if DIR was opened with [`opendir`] or [`fdopendir`].
 #[unsafe(no_mangle)]
@@ -243,27 +261,73 @@ pub extern "C" fn fdclosedir(dir: Box<DIR>) -> c_int {
     *file
 }
 
+// TODO: this seems to assume that `DIR` is always valid and has an associated
+// fd. The spec states that if a fd is not associated with `DIR` then a new fd
+// should be created, associated with `DIR`, and returned. Currently the
+// generated C for this function is: `int dirfd(struct DIR *dir);`
+// Also, there isn't any error handling.
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/dirfd.html>.
+///
+/// Returns the file descriptor associated with the directory stream referenced
+/// by `dirp`.
+///
+/// # Safety
+/// If any attempt is made to close the file descriptor, or to modify the state
+/// of the associated description, other than by means of `closedir()`,
+/// `readdir()`, `readdir_r()`, `rewinddir()`, or `seekdir()`, the behavior is
+/// undefined.
 #[unsafe(no_mangle)]
-pub extern "C" fn dirfd(dir: &mut DIR) -> c_int {
-    *dir.file
+pub unsafe extern "C" fn dirfd(dirp: &mut DIR) -> c_int {
+    *dirp.file
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/fdopendir.html>.
+///
+/// Opens a directory stream corresponding to the directory named by the
+/// `dirname` argument.
+///
+/// Upon success, returns a pointer to an object of typr `DIR`. Upon failure,
+/// returns a null pointer and sets `errno` to indicate the error.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn opendir(path: *const c_char) -> *mut DIR {
-    let path = unsafe { CStr::from_ptr(path) };
+pub unsafe extern "C" fn opendir(dirname: *const c_char) -> *mut DIR {
+    let path = unsafe { CStr::from_ptr(dirname) };
 
     DIR::new(path).or_errno_null_mut()
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/fdopendir.html>.
+///
+/// Equivalent to the `opendir()` function except that the directory is
+/// specified by a file descriptor rather than by a name.
+///
+/// Upon success, returns a pointer to an object of typr `DIR`. Upon failure,
+/// returns a null pointer and sets `errno` to indicate the error.
+///
+/// # Safety
+/// If any attempt is made to close the file descriptor, or to modify the state
+/// of the associated description, other than by means of `closedir()`,
+/// `readdir()`, `readdir_r()`, `rewinddir()`, or `seekdir()`, the behavior is
+/// undefined.
 #[unsafe(no_mangle)]
 pub extern "C" fn fdopendir(fd: c_int) -> *mut DIR {
     DIR::from_fd(fd).or_errno_null_mut()
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/posix_getdents.html>.
+///
+/// Attempts to read directory entries from the directory associated with the
+/// open file descriptor `fildes` and shall place information about the
+/// directory entries and the files they refer to in `posix_dent` structures in
+/// the buffer pointed to by `buf`, up to a maximum of `nbyte` bytes.
+///
+/// Upon success, either a non-negative integer shall be returned indicating
+/// the number of bytes occupied by the `posix_dent` structures placed in `buf`
+/// or 0 shall be returned indicating the end of the directory was reached
+/// without any directory entries being placed in `buf`. Upon failure, returns
+/// -1 and sets `errno` to indicate the error.
+///
+/// # Implementation
+/// The `flags` parameter is ignored.
 #[unsafe(no_mangle)]
 pub extern "C" fn posix_getdents(
     fildes: c_int,
@@ -279,9 +343,17 @@ pub extern "C" fn posix_getdents(
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/readdir.html>.
+///
+/// Returns a pointer to a structure representing the directory entry at the
+/// current position in the directory stream specified by the argument `dirp`,
+/// and position the directory stream at the next entry.
+///
+/// Upon success, returns a pointer to an object of type struct `dirent`. When
+/// the end of the directory is encountered, returns a null pointer. Upon
+/// failure, returns a null pointer and sets `errno` to indicate the error.
 #[unsafe(no_mangle)]
-pub extern "C" fn readdir(dir: &mut DIR) -> *mut dirent {
-    dir.next_dirent().or_errno_null_mut()
+pub extern "C" fn readdir(dirp: &mut DIR) -> *mut dirent {
+    dirp.next_dirent().or_errno_null_mut()
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/readdir.html>.
@@ -292,7 +364,7 @@ pub extern "C" fn readdir(dir: &mut DIR) -> *mut dirent {
 #[deprecated]
 // #[unsafe(no_mangle)]
 pub extern "C" fn readdir_r(
-    _dir: *mut DIR,
+    _dirp: *mut DIR,
     _entry: *mut dirent,
     _result: *mut *mut dirent,
 ) -> *mut dirent {
@@ -300,20 +372,34 @@ pub extern "C" fn readdir_r(
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/rewinddir.html>.
+///
+/// Resets the position of the directory stream to which `dirp` refers to the
+/// beginning of the directory.
 #[unsafe(no_mangle)]
-pub extern "C" fn rewinddir(dir: &mut DIR) {
-    dir.rewind();
+pub extern "C" fn rewinddir(dirp: &mut DIR) {
+    dirp.rewind();
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/alphasort.html>.
+///
+/// Scans the directory `dir`, calling the function referenced by `sel` on each
+/// directory entry. Entries for which the function referenced by `sel` returns
+/// non-zero shall be stored in strings allocated as if by a call to `malloc()`,
+/// and sorted as if by a call to `qsort()` with the comparison function
+/// `compar`, except that `compar` need not provide total ordering. The strings
+/// are collected in array `namelist` which shall be allocated as if by a call
+/// to `malloc()`. If `sel` is a null pointer, all entries shall be selected.
+///
+/// Upon success, returns the number of entries in the array and a pointer to
+/// the array through the parameter `namelist`. Upon failure, returns -1.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn scandir(
-    dirp: *const c_char,
+    dir: *const c_char,
     namelist: *mut *mut *mut dirent,
-    filter: Option<extern "C" fn(_: *const dirent) -> c_int>,
-    compare: Option<extern "C" fn(_: *mut *const dirent, _: *mut *const dirent) -> c_int>,
+    sel: Option<extern "C" fn(_: *const dirent) -> c_int>,
+    compar: Option<extern "C" fn(_: *mut *const dirent, _: *mut *const dirent) -> c_int>,
 ) -> c_int {
-    let dir = unsafe { opendir(dirp) };
+    let dir = unsafe { opendir(dir) };
     if dir.is_null() {
         return -1;
     }
@@ -331,8 +417,8 @@ pub unsafe extern "C" fn scandir(
             break;
         }
 
-        if let Some(filter) = filter
-            && filter(entry) == 0
+        if let Some(sel) = sel
+            && sel(entry) == 0
         {
             continue;
         }
@@ -376,7 +462,7 @@ pub unsafe extern "C" fn scandir(
                 len as size_t,
                 mem::size_of::<*mut dirent>(),
                 #[expect(clippy::missing_transmute_annotations, reason = "too verbose")]
-                mem::transmute(compare),
+                mem::transmute(compar),
             )
         };
 
@@ -385,18 +471,26 @@ pub unsafe extern "C" fn scandir(
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/seekdir.html>.
+///
+/// Sets the position of the next `readdir()` operation on the directory stream
+/// specified by `dirp` to the position specified by `loc`.
 #[unsafe(no_mangle)]
-pub extern "C" fn seekdir(dir: &mut DIR, off: c_long) {
-    let Ok(off) = off.try_into() else {
+pub extern "C" fn seekdir(dirp: &mut DIR, loc: c_long) {
+    let Ok(loc) = loc.try_into() else {
         platform::ERRNO.set(EINVAL);
         return;
     };
 
-    dir.seek(off);
+    dirp.seek(loc);
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/telldir.html>.
+///
+/// Obtains the current location associated with the directory stream specified
+/// by `dirp`.
+///
+/// Returns the current location of the specified directory stream.
 #[unsafe(no_mangle)]
-pub extern "C" fn telldir(dir: &mut DIR) -> c_long {
-    dir.opaque_offset as c_long
+pub extern "C" fn telldir(dirp: &mut DIR) -> c_long {
+    dirp.opaque_offset as c_long
 }
