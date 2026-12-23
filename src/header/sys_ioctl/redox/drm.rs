@@ -117,64 +117,60 @@ impl Dev {
 
 pub(super) unsafe fn ioctl(fd: c_int, func: u8, buf: IoctlBuffer) -> Result<c_int> {
     let dev = Dev::new(fd)?;
-    match u64::from(func) {
-        VERSION => unsafe { dev.ioctl_rw::<drm_version>(buf, VERSION) },
-        GET_UNIQUE => unsafe { dev.ioctl_rw::<drm_unique>(buf, GET_UNIQUE) },
-        SET_VERSION => unsafe { dev.ioctl_rw::<drm_set_version>(buf, SET_VERSION) },
-        GEM_CLOSE => unsafe { dev.ioctl_write::<drm_gem_close>(buf, GEM_CLOSE) },
-        GET_CAP => unsafe { dev.ioctl_rw::<drm_get_cap>(buf, GET_CAP) },
-        SET_CLIENT_CAP => unsafe { dev.ioctl_write::<drm_set_client_cap>(buf, SET_CLIENT_CAP) },
-        PRIME_HANDLE_TO_FD => unsafe { dev.prime_handle_to_fd(buf) },
-        PRIME_FD_TO_HANDLE => unsafe { dev.prime_fd_to_handle(buf) },
-        MODE_GETRESOURCES => unsafe { dev.ioctl_rw::<drm_mode_card_res>(buf, MODE_GETRESOURCES) },
-        MODE_GET_CRTC => unsafe { dev.ioctl_rw::<drm_mode_crtc>(buf, MODE_GET_CRTC) },
-        MODE_SET_CRTC => unsafe { dev.ioctl_rw::<drm_mode_crtc>(buf, MODE_SET_CRTC) },
-        MODE_CURSOR => unsafe { dev.ioctl_write::<drm_mode_cursor>(buf, MODE_CURSOR) },
-        MODE_GETGAMMA => unsafe { dev.ioctl_write::<drm_mode_crtc_lut>(buf, MODE_GETGAMMA) },
-        MODE_SETGAMMA => unsafe { dev.ioctl_write::<drm_mode_crtc_lut>(buf, MODE_SETGAMMA) },
-        MODE_GETENCODER => unsafe { dev.ioctl_rw::<drm_mode_get_encoder>(buf, MODE_GETENCODER) },
-        MODE_GETCONNECTOR => unsafe {
-            dev.ioctl_rw::<drm_mode_get_connector>(buf, MODE_GETCONNECTOR)
-        },
-        MODE_GETPROPERTY => unsafe { dev.ioctl_rw::<drm_mode_get_property>(buf, MODE_GETPROPERTY) },
-        MODE_SETPROPERTY => unsafe {
-            dev.ioctl_rw::<drm_mode_connector_set_property>(buf, MODE_SETPROPERTY)
-        },
-        MODE_GETPROPBLOB => unsafe { dev.ioctl_rw::<drm_mode_get_blob>(buf, MODE_GETPROPBLOB) },
-        MODE_GETFB => unsafe { dev.ioctl_rw::<drm_mode_fb_cmd>(buf, MODE_GETFB) },
-        MODE_ADDFB => unsafe { dev.ioctl_rw::<drm_mode_fb_cmd>(buf, MODE_ADDFB) },
-        MODE_RMFB => unsafe { dev.ioctl_rw::<standin_for_uint>(buf, MODE_RMFB) },
-        MODE_PAGE_FLIP => unsafe {
-            dev.ioctl_rw::<drm_mode_crtc_page_flip_target>(buf, MODE_PAGE_FLIP)
-        },
-        MODE_DIRTYFB => unsafe { dev.ioctl_rw::<drm_mode_fb_dirty_cmd>(buf, MODE_DIRTYFB) },
-        MODE_CREATE_DUMB => unsafe { dev.ioctl_rw::<drm_mode_create_dumb>(buf, MODE_CREATE_DUMB) },
-        MODE_MAP_DUMB => unsafe { dev.ioctl_rw::<drm_mode_map_dumb>(buf, MODE_MAP_DUMB) },
-        MODE_DESTROY_DUMB => unsafe {
-            dev.ioctl_rw::<drm_mode_destroy_dumb>(buf, MODE_DESTROY_DUMB)
-        },
-        MODE_GETPLANERESOURCES => unsafe {
-            dev.ioctl_rw::<drm_mode_get_plane_res>(buf, MODE_GETPLANERESOURCES)
-        },
-        MODE_GETPLANE => unsafe { dev.ioctl_rw::<drm_mode_get_plane>(buf, MODE_GETPLANE) },
-        MODE_SETPLANE => unsafe { dev.ioctl_rw::<drm_mode_set_plane>(buf, MODE_SETPLANE) },
-        MODE_ADDFB2 => unsafe { dev.ioctl_rw::<drm_mode_fb_cmd2>(buf, MODE_ADDFB2) },
-        MODE_OBJ_GETPROPERTIES => unsafe {
-            dev.ioctl_rw::<drm_mode_obj_get_properties>(buf, MODE_OBJ_GETPROPERTIES)
-        },
-        MODE_CURSOR2 => unsafe { dev.ioctl_write::<drm_mode_cursor2>(buf, MODE_CURSOR2) },
-        MODE_GETFB2 => unsafe { dev.ioctl_rw::<drm_mode_fb_cmd2>(buf, MODE_GETFB2) },
-        MODE_CLOSE_FB => unsafe { dev.ioctl_rw::<drm_mode_closefb>(buf, MODE_CLOSE_FB) },
-        SET_CLIENT_NAME => unsafe { dev.ioctl_write::<drm_set_client_name>(buf, SET_CLIENT_NAME) },
-        _ => {
-            todo_skip!(
-                0,
-                "unimplemented DRM ioctl({}, 0x{:02x}, {:?})",
-                fd,
-                func,
-                buf
-            );
-            Err(Errno(EINVAL))
+    unsafe {
+        match u64::from(func) {
+            VERSION => dev.ioctl_rw::<drm_version>(buf, VERSION),
+            GET_UNIQUE => dev.ioctl_rw::<drm_unique>(buf, GET_UNIQUE),
+            SET_VERSION => dev.ioctl_rw::<drm_set_version>(buf, SET_VERSION),
+            GEM_CLOSE => dev.ioctl_write::<drm_gem_close>(buf, GEM_CLOSE),
+            GET_CAP => dev.ioctl_rw::<drm_get_cap>(buf, GET_CAP),
+            SET_CLIENT_CAP => dev.ioctl_write::<drm_set_client_cap>(buf, SET_CLIENT_CAP),
+            PRIME_HANDLE_TO_FD => dev.prime_handle_to_fd(buf),
+            PRIME_FD_TO_HANDLE => dev.prime_fd_to_handle(buf),
+            MODE_GETRESOURCES => dev.ioctl_rw::<drm_mode_card_res>(buf, MODE_GETRESOURCES),
+            MODE_GET_CRTC => dev.ioctl_rw::<drm_mode_crtc>(buf, MODE_GET_CRTC),
+            MODE_SET_CRTC => dev.ioctl_rw::<drm_mode_crtc>(buf, MODE_SET_CRTC),
+            MODE_CURSOR => dev.ioctl_write::<drm_mode_cursor>(buf, MODE_CURSOR),
+            MODE_GETGAMMA => dev.ioctl_write::<drm_mode_crtc_lut>(buf, MODE_GETGAMMA),
+            MODE_SETGAMMA => dev.ioctl_write::<drm_mode_crtc_lut>(buf, MODE_SETGAMMA),
+            MODE_GETENCODER => dev.ioctl_rw::<drm_mode_get_encoder>(buf, MODE_GETENCODER),
+            MODE_GETCONNECTOR => dev.ioctl_rw::<drm_mode_get_connector>(buf, MODE_GETCONNECTOR),
+            MODE_GETPROPERTY => dev.ioctl_rw::<drm_mode_get_property>(buf, MODE_GETPROPERTY),
+            MODE_SETPROPERTY => {
+                dev.ioctl_rw::<drm_mode_connector_set_property>(buf, MODE_SETPROPERTY)
+            }
+            MODE_GETPROPBLOB => dev.ioctl_rw::<drm_mode_get_blob>(buf, MODE_GETPROPBLOB),
+            MODE_GETFB => dev.ioctl_rw::<drm_mode_fb_cmd>(buf, MODE_GETFB),
+            MODE_ADDFB => dev.ioctl_rw::<drm_mode_fb_cmd>(buf, MODE_ADDFB),
+            MODE_RMFB => dev.ioctl_rw::<standin_for_uint>(buf, MODE_RMFB),
+            MODE_PAGE_FLIP => dev.ioctl_rw::<drm_mode_crtc_page_flip_target>(buf, MODE_PAGE_FLIP),
+            MODE_DIRTYFB => dev.ioctl_rw::<drm_mode_fb_dirty_cmd>(buf, MODE_DIRTYFB),
+            MODE_CREATE_DUMB => dev.ioctl_rw::<drm_mode_create_dumb>(buf, MODE_CREATE_DUMB),
+            MODE_MAP_DUMB => dev.ioctl_rw::<drm_mode_map_dumb>(buf, MODE_MAP_DUMB),
+            MODE_DESTROY_DUMB => dev.ioctl_rw::<drm_mode_destroy_dumb>(buf, MODE_DESTROY_DUMB),
+            MODE_GETPLANERESOURCES => {
+                dev.ioctl_rw::<drm_mode_get_plane_res>(buf, MODE_GETPLANERESOURCES)
+            }
+            MODE_GETPLANE => dev.ioctl_rw::<drm_mode_get_plane>(buf, MODE_GETPLANE),
+            MODE_SETPLANE => dev.ioctl_rw::<drm_mode_set_plane>(buf, MODE_SETPLANE),
+            MODE_ADDFB2 => dev.ioctl_rw::<drm_mode_fb_cmd2>(buf, MODE_ADDFB2),
+            MODE_OBJ_GETPROPERTIES => {
+                dev.ioctl_rw::<drm_mode_obj_get_properties>(buf, MODE_OBJ_GETPROPERTIES)
+            }
+            MODE_CURSOR2 => dev.ioctl_write::<drm_mode_cursor2>(buf, MODE_CURSOR2),
+            MODE_GETFB2 => dev.ioctl_rw::<drm_mode_fb_cmd2>(buf, MODE_GETFB2),
+            MODE_CLOSE_FB => dev.ioctl_rw::<drm_mode_closefb>(buf, MODE_CLOSE_FB),
+            SET_CLIENT_NAME => dev.ioctl_write::<drm_set_client_name>(buf, SET_CLIENT_NAME),
+            _ => {
+                todo_skip!(
+                    0,
+                    "unimplemented DRM ioctl({}, 0x{:02x}, {:?})",
+                    fd,
+                    func,
+                    buf
+                );
+                Err(Errno(EINVAL))
+            }
         }
     }
 }
