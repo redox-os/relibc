@@ -61,6 +61,8 @@ pub const F_UNLCK: c_int = 2;
 // }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/creat.html>.
+///
+/// Creates a new file or rewrites an existing one.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn creat(path: *const c_char, mode: mode_t) -> c_int {
     unsafe { open(path, O_WRONLY | O_CREAT | O_TRUNC, mode) }

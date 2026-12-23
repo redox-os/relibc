@@ -312,19 +312,48 @@ pub unsafe extern "C" fn strchrnul(s: *const c_char, c: c_int) -> *mut c_char {
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strcmp.html>.
+///
+/// Compares the string pointed to by `s1` to the string pointed to by `s2`.
+///
+/// Returns an integer greater than, equal to, or less than 0, if the string
+/// pointed to by `s1` is greater than, equal to, or less than the string
+/// pointed to by `s2`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strcmp(s1: *const c_char, s2: *const c_char) -> c_int {
     unsafe { strncmp(s1, s2, usize::MAX) }
 }
 
+// TODO use `locale` when locale handling is implemented
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strcoll_l.html>.
+///
+/// Compares the string pointed to by `s1` to the string pointed to by `s2`,
+/// both interpreted as appropriate to the `LC_COLLATE` category of the locale
+/// represented by `locale`.
+///
+/// Returns an integer greater than, equal to, or less than 0, according to
+/// whether the string pointed to by `s1` is greater than, equal to, or less
+/// than the string pointed to by `s2` when both are interpreted as appropriate
+/// to the locale represented by `locale`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn strcoll_l(s1: *const c_char, s2: *const c_char, _loc: locale_t) -> c_int {
+pub unsafe extern "C" fn strcoll_l(
+    s1: *const c_char,
+    s2: *const c_char,
+    _locale: locale_t,
+) -> c_int {
     // relibc has no locale stuff (yet)
     unsafe { strcmp(s1, s2) }
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strcoll.html>.
+///
+/// Compares the string pointed to by `s1` to the string pointed to by `s2`,
+/// both interpreted as appropriate to the `LC_COLLATE` category of the current
+/// locale.
+///
+/// Returns an integer greater than, equal to, or less than 0, according to
+/// whether the string pointed to by `s1` is greater than, equal to, or less
+/// than the string pointed to by `s2` when both are interpreted as appropriate
+/// to the current locale.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strcoll(s1: *const c_char, s2: *const c_char) -> c_int {
     unsafe { strcoll_l(s1, s2, THREAD_LOCALE as locale_t) }
@@ -509,6 +538,14 @@ pub unsafe extern "C" fn strncat(s1: *mut c_char, s2: *const c_char, n: size_t) 
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strncmp.html>.
+///
+/// Compares not more than `n` bytes (bytes that follow a NUL character are
+/// not compared) from the array pointed to by `s1` to the array pointed to by
+/// `s2`.
+///
+/// Returns an integer greater than, equal to, or less than 0 if the portion
+/// of `s1` up to `n` bytes is greater than, equal to, or less than the
+/// portion of `s2` up to `n` bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strncmp(s1: *const c_char, s2: *const c_char, n: size_t) -> c_int {
     for i in 0..n {
