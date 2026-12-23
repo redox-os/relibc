@@ -4,6 +4,7 @@ use alloc::{
     vec::Vec,
 };
 use core::cell::{Cell, RefCell};
+use zerocopy::IntoBytes;
 
 use crate::{
     error::Errno,
@@ -129,8 +130,7 @@ fn lookup_host_uncached(host: &str, dns_addr: u32) -> Result<(LookupHost, u32), 
 
     let packet_data = packet.compile();
 
-    let mut dest = [0_u8; size_of::<sockaddr_in>()];
-    *plain::from_mut_bytes(&mut dest).unwrap() = sockaddr_in {
+    let dest = sockaddr_in {
         sin_family: u16::try_from(AF_INET).expect("AF_INET is positive and below u16::MAX"),
         sin_port: htons(53),
         sin_addr: in_addr { s_addr: dns_addr },
@@ -144,7 +144,7 @@ fn lookup_host_uncached(host: &str, dns_addr: u32) -> Result<(LookupHost, u32), 
         tv_usec: 0,
     };
 
-    let _ = Sys::connect(sock, &dest)?;
+    let _ = Sys::connect(sock, dest.as_bytes())?;
     let _ = Sys::setsockopt(
         sock,
         sys_socket::constants::SOL_SOCKET,
@@ -254,8 +254,7 @@ fn lookup_addr_uncached(addr: &in_addr, dns_addr: u32) -> Result<(Vec<Vec<u8>>, 
 
     let packet_data = packet.compile();
 
-    let mut dest_addr = [0_u8; size_of::<sockaddr_in>()];
-    *plain::from_mut_bytes(&mut dest_addr).unwrap() = sockaddr_in {
+    let dest_addr = sockaddr_in {
         sin_family: u16::try_from(AF_INET).expect("AF_INET is positive and below u16::MAX"),
         sin_port: htons(53),
         sin_addr: in_addr { s_addr: dns_addr },
@@ -269,7 +268,7 @@ fn lookup_addr_uncached(addr: &in_addr, dns_addr: u32) -> Result<(Vec<Vec<u8>>, 
         tv_usec: 0,
     };
 
-    let _ = Sys::connect(sock, &dest_addr)?;
+    let _ = Sys::connect(sock, dest_addr.as_bytes())?;
     let _ = Sys::setsockopt(
         sock,
         sys_socket::constants::SOL_SOCKET,

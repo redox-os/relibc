@@ -186,7 +186,7 @@ pub unsafe extern "C" fn accept(
     } else {
         Some(unsafe {
             let len: usize = address_len.read().try_into().unwrap();
-            core::slice::from_raw_parts_mut(address.cast::<u8>(), len)
+            Out::from_raw_parts(address.cast::<u8>(), len)
         })
     };
     trace_expr!(
@@ -253,8 +253,8 @@ pub unsafe extern "C" fn getpeername(
     address_len: *mut socklen_t,
 ) -> c_int {
     let dst = unsafe {
-        let len: usize = address_len.read().try_into().unwrap();
-        core::slice::from_raw_parts_mut(address.cast::<u8>(), len)
+        let len = address_len.read().try_into().expect("socklen_t is usize");
+        Out::from_raw_parts(address.cast::<u8>(), len)
     };
 
     trace_expr!(
@@ -280,8 +280,8 @@ pub unsafe extern "C" fn getsockname(
     address_len: *mut socklen_t,
 ) -> c_int {
     let dst = unsafe {
-        let len: usize = address_len.read().try_into().unwrap();
-        core::slice::from_raw_parts_mut(address.cast::<u8>(), len)
+        let len = address_len.read().try_into().expect("socklen_t is usize");
+        Out::from_raw_parts(address.cast::<u8>(), len)
     };
 
     trace_expr!(

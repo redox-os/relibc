@@ -7,14 +7,14 @@ use crate::{
 };
 
 impl PalSocket for Sys {
-    fn accept(socket: c_int, address_dst: Option<&mut [u8]>) -> Result<(c_int, socklen_t)> {
+    fn accept(socket: c_int, address_dst: Option<Out<[u8]>>) -> Result<(c_int, socklen_t)> {
         let mut len = address_dst.as_ref().map_or(0, |a| a.len()) as socklen_t;
 
         let socket = e_raw(unsafe {
             syscall!(
                 ACCEPT,
                 socket,
-                address_dst.map_or(core::ptr::null_mut(), <[u8]>::as_mut_ptr),
+                address_dst.map_or(0, |mut s| s.as_mut_ptr().addr()),
                 &raw mut len
             )
         })? as c_int;
@@ -33,15 +33,29 @@ impl PalSocket for Sys {
         )
     }
 
-    fn getpeername(socket: c_int, address_dst: &mut [u8]) -> Result<socklen_t> {
+    fn getpeername(socket: c_int, mut address_dst: Out<[u8]>) -> Result<socklen_t> {
         let mut len = address_dst.len() as socklen_t;
-        e_raw(unsafe { syscall!(GETPEERNAME, socket, address_dst.as_mut_ptr(), &raw mut len) })?;
+        e_raw(unsafe {
+            syscall!(
+                GETPEERNAME,
+                socket,
+                address_dst.as_mut_ptr().addr(),
+                &raw mut len
+            )
+        })?;
         Ok(len)
     }
 
-    fn getsockname(socket: c_int, address_dst: &mut [u8]) -> Result<socklen_t> {
+    fn getsockname(socket: c_int, mut address_dst: Out<[u8]>) -> Result<socklen_t> {
         let mut len = address_dst.len() as socklen_t;
-        e_raw(unsafe { syscall!(GETSOCKNAME, socket, address_dst.as_mut_ptr(), &raw mut len) })?;
+        e_raw(unsafe {
+            syscall!(
+                GETSOCKNAME,
+                socket,
+                address_dst.as_mut_ptr().addr(),
+                &raw mut len
+            )
+        })?;
         Ok(len)
     }
 
