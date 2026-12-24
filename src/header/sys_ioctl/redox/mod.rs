@@ -72,6 +72,13 @@ enum IoctlBuffer {
 }
 
 impl IoctlBuffer {
+    fn assert_none(&self) -> Result<()> {
+        match *self {
+            Self::None => Ok(()),
+            _ => Err(Errno(EINVAL)),
+        }
+    }
+
     unsafe fn read<T>(&self) -> Result<T> {
         let (ptr, size) = match *self {
             Self::Write(ptr, size) => (ptr, size),
