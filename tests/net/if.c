@@ -33,10 +33,11 @@ int main(void) {
   assert_eq(idx, 1);
 
   const char *name;
-  name = if_indextoname(0, 0);
+  char buf[IF_NAMESIZE];
+  name = if_indextoname(0, buf);
   assert_eq(name, 0);
 
-  name = if_indextoname(1, 0);
+  name = if_indextoname(1, buf);
   assert_eq(strcmp(name, "stub"), 0);
 
   printf("OK\n");
