@@ -72,10 +72,12 @@ pub fn strto_float<T: Float, K: Kind, L: Locale + ?Sized>(
     };
 
     // detect NaN, Inf
-    if let Some(rest) = s.strip_ascii_case_insensitive_prefix(b"inf") {
+    if let Some(rest) = s.strip_ascii_prefix_with(b"inf", |c, e| locale.ignore_case_eq::<K>(c, e)) {
         result = T::INFINITY;
         s = rest;
-    } else if let Some(rest) = s.strip_ascii_case_insensitive_prefix(b"nan") {
+    } else if let Some(rest) =
+        s.strip_ascii_prefix_with(b"nan", |c, e| locale.ignore_case_eq::<K>(c, e))
+    {
         // we cannot signal negative NaN in LLVM backed languages
         // https://github.com/rust-lang/rust/issues/73328 , https://github.com/rust-lang/rust/issues/81261
         result = T::NAN;

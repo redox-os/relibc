@@ -2,15 +2,11 @@
 //!
 //! See <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/strings.h.html>.
 
-use core::{
-    arch,
-    iter::{once, zip},
-    ptr,
-};
+use core::{arch, ptr};
 
 use crate::{
-    header::{ctype, string},
-    iter::NulTerminated,
+    c_str::{self, CStr, Locale},
+    header::{bits_locale_t::locale_t, locale, string},
     platform::types::{c_char, c_int, c_long, c_longlong, c_void, size_t},
 };
 
@@ -126,15 +122,7 @@ pub unsafe extern "C" fn rindex(s: *const c_char, c: c_int) -> *mut c_char {
 /// `s1` and `s2` must point to a valid string terminated by nul.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strcasecmp(s1: *const c_char, s2: *const c_char) -> c_int {
-    // SAFETY: the caller must ensure that s1 points to a nul-terminated buffer.
-    let s1_iter = unsafe { NulTerminated::new(s1).expect("s1 should be valid string from C") }
-        .chain(once(&0));
-    // SAFETY: the caller must ensure that s2 points to a nul-terminated buffer.
-    let s2_iter = unsafe { NulTerminated::new(s2).expect("s2 should be valid string from C") }
-        .chain(once(&0));
-
-    let zipped = zip(s1_iter, s2_iter);
-    inner_casecmp(zipped)
+    unsafe { strncasecmp(s1, s2, usize::MAX) }
 }
 
 // TODO: needs locale_t
@@ -157,27 +145,20 @@ pub unsafe extern "C" fn strcasecmp(s1: *const c_char, s2: *const c_char) -> c_i
 /// `s1` and `s2` must point to a valid string terminated by nul.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strncasecmp(s1: *const c_char, s2: *const c_char, n: size_t) -> c_int {
-    // SAFETY: the caller must ensure that s1 points to a nul-terminated buffer.
-    let s1_iter = unsafe { NulTerminated::new(s1).expect("s1 should be valid string from C") }
-        .chain(once(&0));
-    // SAFETY: the caller must ensure that s2 points to a nul-terminated buffer.
-    let s2_iter = unsafe { NulTerminated::new(s2).expect("s2 should be valid string from C") }
-        .chain(once(&0));
-
-    let zipped = zip(s1_iter, s2_iter).take(n);
-    inner_casecmp(zipped)
+    let (s1, s2) = unsafe { (CStr::from_ptr(s1), CStr::from_ptr(s2)) };
+    let loc = locale::current_locale();
+    c_str::ord_to_c_int(s1.cmp_n_ignore_case_with(s2, n, |c| loc.to_lower(c)))
 }
 
-// TODO: needs locale_t
 // See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strcasecmp.html>.
-// #[unsafe(no_mangle)]
-/*pub extern "C" fn strncasecmp_l(s1: *const c_char, s2: *const c_char, n: size_t, locale: locale_t) -> c_int {
-    unimplemented!();
-}*/
-
-/// Given two zipped `&c_char` iterators, either find the first comparison != 0, or return 0.
-fn inner_casecmp<'a>(iterator: impl Iterator<Item = (&'a c_char, &'a c_char)>) -> c_int {
-    let cmp_iter = iterator.map(|(&c1, &c2)| ctype::tolower(c1.into()) - ctype::tolower(c2.into()));
-    let mut skip_iter = cmp_iter.skip_while(|&cmp| cmp == 0);
-    skip_iter.next().unwrap_or(0)
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn strncasecmp_l(
+    s1: *const c_char,
+    s2: *const c_char,
+    n: size_t,
+    locale: locale_t,
+) -> c_int {
+    let (s1, s2) = unsafe { (CStr::from_ptr(s1), CStr::from_ptr(s2)) };
+    let loc = locale::resolve_locale(locale);
+    c_str::ord_to_c_int(s1.cmp_n_ignore_case_with(s2, n, |c| loc.to_lower(c)))
 }
