@@ -11,7 +11,7 @@ use rand_jitter::JitterRng;
 use rand_xorshift::XorShiftRng;
 
 use crate::{
-    c_str::{CStr, strto_float},
+    c_str::{self, CStr},
     casting::ByteLiteral,
     error::{Errno, ResultExt},
     fs::File,
@@ -1519,7 +1519,11 @@ pub fn convert_integer(orig_s: CStr, base: c_int) -> Option<(c_ulong, CStr, bool
 pub unsafe extern "C" fn strtod(s: *const c_char, endptr: *mut *mut c_char) -> c_double {
     let s = unsafe { CStr::from_ptr(s) };
     let endptr = unsafe { Out::nullable(endptr) };
-    strto_float::<c_double, locale::LocaleData>(s, endptr, locale::current_locale())
+    c_str::strto_float::<c_double, c_str::Thin, locale::LocaleData>(
+        s,
+        endptr,
+        locale::current_locale(),
+    )
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strtod.html>.
@@ -1529,7 +1533,11 @@ pub unsafe extern "C" fn strtod(s: *const c_char, endptr: *mut *mut c_char) -> c
 pub unsafe extern "C" fn strtof(s: *const c_char, endptr: *mut *mut c_char) -> c_float {
     let s = unsafe { CStr::from_ptr(s) };
     let endptr = unsafe { Out::nullable(endptr) };
-    strto_float::<c_float, locale::LocaleData>(s, endptr, locale::current_locale())
+    c_str::strto_float::<c_float, c_str::Thin, locale::LocaleData>(
+        s,
+        endptr,
+        locale::current_locale(),
+    )
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strtol.html>.

@@ -37,6 +37,18 @@ after_includes = """
 #include <stddef.h> // for size_t, wchar_t and NULL
 #include <stdio.h>  // for FILE
 #include <time.h>   // for tm
+
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+long double wcstold(const wchar_t *nptr, wchar_t **endptr);
+
+#ifdef __cplusplus
+}
+#endif
+
 """
 include_guard = "_RELIBC_WCHAR_H"
 language = "C"

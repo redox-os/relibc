@@ -33,6 +33,7 @@ pub trait Kind: private::Sealed + Copy + 'static {
 
     fn chars_from_bytes(b: &[u8]) -> Option<&[Self::Char]>;
     fn chars_to_bytes(c: &[Self::Char]) -> Option<&[u8]>;
+    fn is_space(c: Self::Char) -> bool;
 
     unsafe fn strlen(s: *const Self::C) -> usize;
     unsafe fn strchr(s: *const Self::C, c: Self::C) -> *const Self::C;
@@ -74,6 +75,9 @@ impl Kind for Thin {
     fn chars_to_bytes(c: &[Self::Char]) -> Option<&[u8]> {
         Some(c)
     }
+    fn is_space(c: Self::Char) -> bool {
+        crate::header::ctype::isspace(c.into()) != 0
+    }
 }
 impl Kind for Wide {
     type C = wchar_t;
@@ -112,6 +116,9 @@ impl Kind for Wide {
     }
     fn chars_to_bytes(_: &[Self::Char]) -> Option<&[u8]> {
         None
+    }
+    fn is_space(c: Self::Char) -> bool {
+        crate::header::wctype::iswspace(c) != 0
     }
 }
 
@@ -273,6 +280,14 @@ impl<'a, T: Kind> NulStr<'a, T> {
 
         Ok(unsafe { Self::from_chars_with_nul_unchecked(chars) })
     }
+    pub fn trim_start_whitespace(mut self) -> Self {
+        while let Some((c, next)) = self.split_first()
+            && T::is_space(c)
+        {
+            self = next;
+        }
+        self
+    }
     /// Scan the string to get its length.
     #[doc(alias = "strlen")]
     #[doc(alias = "wcslen")]
@@ -344,6 +359,23 @@ impl<'a, T: Kind> NulStr<'a, T> {
         Some(output)
     }
 
+    /// Strip case-insensitive ASCII-based string bytes
+    pub fn strip_ascii_case_insensitive_prefix(self, prefix: &[u8]) -> Option<Self> {
+        if let Some(chars) = T::chars_from_bytes(prefix) {
+            self.strip_case_insensitive_prefix(chars)
+        } else {
+            let mut s = self;
+            for &expected in prefix {
+                let (c, rest) = s.split_first_char()?;
+                if !c.eq_ignore_ascii_case(&(expected as char)) {
+                    return None;
+                }
+                s = rest;
+            }
+            Some(s)
+        }
+    }
+
     /// Casts a slice of strings to raw pointers, valid because of memory layout compatibility.
     #[inline]
     pub fn strs_to_raw(slice: &[Self]) -> &[*const c_char] {
@@ -384,6 +416,24 @@ impl<'a, T: Kind> NulStr<'a, T> {
         // Option<CStr/WStr>
         unsafe { core::slice::from_raw_parts(raw.as_ptr().cast::<Option<Self>>(), raw.len()) }
     }
+
+    /// Strip prefix string, UTF-8 for [`Wide`]
+    pub fn strip_utf8_prefix(self, prefix: &[u8]) -> Option<Self> {
+        if let Some(chars) = T::chars_from_bytes(prefix) {
+            self.strip_prefix(chars)
+        } else {
+            let prefix_str = core::str::from_utf8(prefix).ok()?;
+            let mut s = self;
+            for expected in prefix_str.chars() {
+                let (c, rest) = s.split_first_char()?;
+                if c != expected {
+                    return None;
+                }
+                s = rest;
+            }
+            Some(s)
+        }
+    }
 }
 impl<'a> CStr<'a> {
     pub fn to_owned_cstring(self) -> CString {
@@ -420,26 +470,6 @@ impl<'a> CStr<'a> {
     #[inline]
     pub fn from_bytes_until_nul(bytes: &'a [u8]) -> Result<Self, FromCharsUntilNulError> {
         Self::from_chars_until_nul(bytes)
-    }
-
-    pub fn trim_start_whitespace(mut self) -> Self {
-        while let Some((c, next)) = self.split_first()
-            && crate::header::ctype::isspace(c.into()) != 0
-        {
-            self = next;
-        }
-        self
-    }
-}
-
-impl<'a> WStr<'a> {
-    pub fn trim_start_whitespace(mut self) -> Self {
-        while let Some((c, next)) = self.split_first()
-            && crate::header::wctype::iswspace(c) != 0
-        {
-            self = next;
-        }
-        self
     }
 }
 

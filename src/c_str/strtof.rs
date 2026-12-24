@@ -1,10 +1,7 @@
-use core::{
-    ffi::c_char,
-    ops::{AddAssign, Div, Mul, MulAssign},
-};
+use core::ops::{AddAssign, Div, Mul, MulAssign};
 
 use crate::{
-    c_str::{CStr, Locale},
+    c_str::{Kind, Locale, NulStr},
     out::Out,
 };
 
@@ -53,9 +50,9 @@ impl Float for f64 {
     }
 }
 
-pub fn strto_float<T: Float, L: Locale + ?Sized>(
-    mut s: CStr<'_>,
-    endptr: Option<Out<*mut c_char>>,
+pub fn strto_float<T: Float, K: Kind, L: Locale + ?Sized>(
+    mut s: NulStr<'_, K>,
+    endptr: Option<Out<*mut K::C>>,
     locale: &L,
 ) -> T {
     s = s.trim_start_whitespace();
@@ -64,10 +61,10 @@ pub fn strto_float<T: Float, L: Locale + ?Sized>(
     let mut exponent: Option<T> = None;
     let mut radix = 10;
 
-    let result_sign = if let Some(rest) = s.strip_prefix(b"-") {
+    let result_sign = if let Some(rest) = s.strip_utf8_prefix(b"-") {
         s = rest;
         T::NEG_ONE
-    } else if let Some(rest) = s.strip_prefix(b"+") {
+    } else if let Some(rest) = s.strip_utf8_prefix(b"+") {
         s = rest;
         T::ONE
     } else {
@@ -75,16 +72,16 @@ pub fn strto_float<T: Float, L: Locale + ?Sized>(
     };
 
     // detect NaN, Inf
-    if let Some(rest) = s.strip_case_insensitive_prefix(b"inf") {
+    if let Some(rest) = s.strip_ascii_case_insensitive_prefix(b"inf") {
         result = T::INFINITY;
         s = rest;
-    } else if let Some(rest) = s.strip_case_insensitive_prefix(b"nan") {
+    } else if let Some(rest) = s.strip_ascii_case_insensitive_prefix(b"nan") {
         // we cannot signal negative NaN in LLVM backed languages
         // https://github.com/rust-lang/rust/issues/73328 , https://github.com/rust-lang/rust/issues/81261
         result = T::NAN;
         s = rest;
     } else {
-        if let Some(rest) = s.strip_prefix(b"0x") {
+        if let Some(rest) = s.strip_utf8_prefix(b"0x") {
             s = rest;
             radix = 16;
         }
@@ -99,7 +96,7 @@ pub fn strto_float<T: Float, L: Locale + ?Sized>(
             s = rest;
         }
 
-        if let Some(rest) = s.strip_prefix(locale.decimal_point()) {
+        if let Some(rest) = s.strip_utf8_prefix(locale.decimal_point()) {
             s = rest;
 
             let mut i = T::ONE;
@@ -114,15 +111,15 @@ pub fn strto_float<T: Float, L: Locale + ?Sized>(
 
         let s_before_exponent = s;
 
-        exponent = if let Some((first, remainder)) = s.split_first() {
+        exponent = if let Some((first, remainder)) = s.split_first_char() {
             match (first, radix) {
-                (b'e' | b'E', 10) | (b'p' | b'P', 16) => {
+                ('e' | 'E', 10) | ('p' | 'P', 16) => {
                     s = remainder;
 
-                    let is_exponent_positive = if let Some(rest) = s.strip_prefix(b"-") {
+                    let is_exponent_positive = if let Some(rest) = s.strip_utf8_prefix(b"-") {
                         s = rest;
                         false
-                    } else if let Some(rest) = s.strip_prefix(b"+") {
+                    } else if let Some(rest) = s.strip_utf8_prefix(b"+") {
                         s = rest;
                         true
                     } else {
