@@ -25,7 +25,7 @@ static mut C_LOCALE: [c_char; 2] = [ByteLiteral::cast_cchar(b'C'), 0];
 mod constants;
 use constants::*;
 mod data;
-use data::*;
+pub(crate) use data::*;
 
 use super::bits_locale_t::locale_t;
 /// constant struct to "C" or "POSIX" locale

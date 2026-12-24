@@ -11,7 +11,7 @@ use rand_jitter::JitterRng;
 use rand_xorshift::XorShiftRng;
 
 use crate::{
-    c_str::CStr,
+    c_str::{CStr, strto_float},
     casting::ByteLiteral,
     error::{Errno, ResultExt},
     fs::File,
@@ -19,7 +19,7 @@ use crate::{
         ctype,
         errno::{self, *},
         fcntl::{O_ACCMODE, O_CLOEXEC, O_CREAT, O_EXCL, O_PATH, O_RDWR, open},
-        limits,
+        limits, locale,
         stdio::flush_io_streams,
         stdlib::sort::{QsortContext, QsortRContext},
         string::{strlen, strncmp},
@@ -1515,30 +1515,21 @@ pub fn convert_integer(orig_s: CStr, base: c_int) -> Option<(c_ulong, CStr, bool
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strtod.html>.
 ///
 /// Converts a string to a `double`.
-#[expect(
-    clippy::cast_lossless,
-    clippy::cast_precision_loss,
-    reason = "not all users of `strto_float_impl!` are lossless"
-)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strtod(s: *const c_char, endptr: *mut *mut c_char) -> c_double {
-    strto_float_impl!(c_double, unsafe { CStr::from_ptr(s) }, unsafe {
-        endptr.as_mut()
-    })
+    let s = unsafe { CStr::from_ptr(s) };
+    let endptr = unsafe { Out::nullable(endptr) };
+    strto_float::<c_double, locale::LocaleData>(s, endptr, locale::current_locale())
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strtod.html>.
 ///
 /// Converts a string to a `float`.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "not all users of `strto_float_impl!` are lossless"
-)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strtof(s: *const c_char, endptr: *mut *mut c_char) -> c_float {
-    strto_float_impl!(c_float, unsafe { CStr::from_ptr(s) }, unsafe {
-        endptr.as_mut()
-    })
+    let s = unsafe { CStr::from_ptr(s) };
+    let endptr = unsafe { Out::nullable(endptr) };
+    strto_float::<c_float, locale::LocaleData>(s, endptr, locale::current_locale())
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strtol.html>.
