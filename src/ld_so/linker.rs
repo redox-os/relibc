@@ -294,7 +294,7 @@ impl Config {
                         "symbols" => DebugFlags::SYMBOLS,
                         "all" => DebugFlags::all(),
                         _ => {
-                            eprintln!("[ld.so]: unknown debug flag '{}'", opt);
+                            eprintln!("[ld.so]: unknown debug flag {:?}", opt);
                             DebugFlags::empty()
                         }
                     };
@@ -865,7 +865,7 @@ impl Linker {
         )
         .map_err(|err| {
             if debug {
-                eprintln!("[ld.so]: failed to load '{}': {}", name, err)
+                eprintln!("[ld.so]: failed to load {:?}: {}", name, err)
             }
 
             DlError::Malformed
@@ -938,7 +938,7 @@ impl Linker {
     ) -> Result<(CString, StatFile)> {
         let debug = self.config.debug_flags.contains(DebugFlags::SEARCH);
         if debug {
-            eprintln!("[ld.so]: looking for '{}'", name);
+            eprintln!("[ld.so]: looking for {:?}", name);
         }
 
         if name.contains('/')
@@ -980,7 +980,7 @@ impl Linker {
         }
 
         if debug {
-            eprintln!("[ld.so]: failed to locate '{}'", name);
+            eprintln!("[ld.so]: failed to locate {:?}", name);
         }
 
         Err(DlError::NotFound)
