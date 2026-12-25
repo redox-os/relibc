@@ -2,17 +2,15 @@
 //!
 //! See <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/net_if.h.html>.
 
-use core::ptr::null;
-
 use crate::{
-    c_str::CStr,
+    error::{Errno, ResultExtPtrMut},
+    header::errno,
+    out::Out,
     platform::{
-        ERRNO,
+        self,
         types::{c_char, c_int, c_uint},
     },
 };
-
-use super::errno::ENXIO;
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/net_if.h.html>.
 #[repr(C)]
@@ -29,50 +27,107 @@ pub struct if_nameindex {
 pub const IF_NAMESIZE: usize = 16;
 
 /// cbindgen:ignore
-const IF_STUB_INTERFACE: *const c_char = (c"stub").as_ptr();
+struct NetIf;
 
-/// cbindgen:ignore
-const INTERFACES: &[if_nameindex] = &[
-    if_nameindex {
-        if_index: 1,
-        if_name: IF_STUB_INTERFACE.cast_mut(),
-    },
-    if_nameindex {
-        if_index: 0,
-        if_name: core::ptr::null_mut::<c_char>(),
-    },
-];
+impl NetIf {
+    const INTERFACES: &[(c_uint, &core::ffi::CStr)] = &[(1, c"stub")];
+
+    fn indextoname(ifindex: c_uint, mut dst: Out<[u8]>) -> Result<*mut c_char, Errno> {
+        let (_, name) = Self::INTERFACES
+            .iter()
+            .find(|&&(idx, _)| idx == ifindex)
+            .ok_or(Errno(errno::ENXIO))?;
+
+        let len = dst
+            .subslice(0, dst.len() - 1)
+            .copy_common_length_from_slice(name.to_bytes());
+        dst.index(len).write(0);
+        Ok(dst.as_mut_ptr().cast())
+    }
+
+    fn nametoindex(name: &core::ffi::CStr) -> Result<c_uint, Errno> {
+        Self::INTERFACES
+            .iter()
+            .find(|&&(_, n)| n == name)
+            .map(|&(idx, _)| idx)
+            .ok_or(Errno(errno::ENXIO))
+    }
+
+    fn nameindex() -> Result<*mut if_nameindex, Errno> {
+        let array_len = Self::INTERFACES.len() + 1;
+        let array_size = array_len * core::mem::size_of::<if_nameindex>();
+        let names_size: usize = Self::INTERFACES
+            .iter()
+            .map(|(_, s)| s.to_bytes_with_nul().len())
+            .sum();
+
+        let raw = unsafe { platform::alloc(array_size + names_size) };
+        if raw.is_null() {
+            return Err(Errno(errno::ENOMEM));
+        }
+
+        let (mut array, mut names) = unsafe {
+            (
+                Out::from_raw_parts(raw.cast::<if_nameindex>(), array_len),
+                Out::from_raw_parts(raw.cast::<u8>().add(array_size), names_size),
+            )
+        };
+
+        let mut offset = 0;
+        for (i, &(if_index, name)) in Self::INTERFACES.iter().enumerate() {
+            let bytes = name.to_bytes_with_nul();
+            let mut dst = names.subslice(offset, offset + bytes.len());
+            dst.copy_from_slice(bytes);
+
+            array.index(i).write(if_nameindex {
+                if_index,
+                if_name: dst.as_mut_ptr().cast::<c_char>(),
+            });
+            offset += bytes.len();
+        }
+
+        array.index(array_len - 1).write(if_nameindex {
+            if_index: 0,
+            if_name: core::ptr::null_mut(),
+        });
+
+        Ok(raw.cast::<if_nameindex>())
+    }
+}
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/if_freenameindex.html>.
 ///
 /// # Safety
-/// this is a no-op: the list returned by if_nameindex() is a ref to a constant
+/// this is the same as free().
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn if_freenameindex(_s: *mut if_nameindex) {}
+pub unsafe extern "C" fn if_freenameindex(ptr: *mut if_nameindex) {
+    unsafe { platform::free(ptr.cast()) };
+}
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/if_indextoname.html>.
 ///
 /// # Safety
-/// Returns only static lifetime references to const names, does not reuse the buf pointer.
+/// Returns ifname pointer if found after allocating the ifname buf pointer.
 /// Returns NULL in case of not found + ERRNO being set to ENXIO.
-/// Currently only checks against inteface index 1.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn if_indextoname(idx: c_uint, _buf: *mut c_char) -> *const c_char {
-    if idx == 1 {
-        return IF_STUB_INTERFACE;
+pub unsafe extern "C" fn if_indextoname(ifindex: c_uint, ifname: *mut c_char) -> *mut c_char {
+    if ifname.is_null() {
+        platform::ERRNO.set(errno::EINVAL);
+        return core::ptr::null_mut();
     }
-    ERRNO.set(ENXIO);
-    null::<c_char>()
+
+    let dst = unsafe { Out::from_raw_parts(ifname.cast::<u8>(), IF_NAMESIZE) };
+    NetIf::indextoname(ifindex, dst).or_errno_null_mut()
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/if_nameindex.html>.
 ///
 /// # Safety
-/// Returns a constant pointer to a pre defined const stub list
+/// Returns a mutable pointer to a newly-allocated pre defined stub interface
 /// The end of the list is determined by an if_nameindex struct having if_index 0 and if_name NULL
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn if_nameindex() -> *const if_nameindex {
-    core::ptr::from_ref::<if_nameindex>(&INTERFACES[0])
+pub unsafe extern "C" fn if_nameindex() -> *mut if_nameindex {
+    NetIf::nameindex().or_errno_null_mut()
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/if_nametoindex.html>.
@@ -85,11 +140,8 @@ pub unsafe extern "C" fn if_nametoindex(name: *const c_char) -> c_uint {
     if name.is_null() {
         return 0;
     }
-    let name = unsafe { CStr::from_ptr(name).to_str().unwrap_or("") };
-    if name.eq("stub") {
-        return 1;
-    }
-    0
+    let name = unsafe { core::ffi::CStr::from_ptr(name) };
+    NetIf::nametoindex(name).unwrap_or(0)
 }
 
 // Nonstandard, used alongside ifaddrs.h
