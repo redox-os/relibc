@@ -162,6 +162,7 @@ EXPECT_NAMES=\
 	sys_uio/basic \
 	time/asctime \
 	time/constants \
+	time/gettime \
 	time/gmtime \
 	time/localtime \
 	time/localtime_r \
