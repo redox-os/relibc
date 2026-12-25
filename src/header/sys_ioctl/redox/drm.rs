@@ -72,12 +72,37 @@ impl Dev {
         Ok(res as c_int)
     }
 
+    unsafe fn ioctl_read<T: IoctlData>(&self, mut buf: IoctlBuffer, func: u64) -> Result<c_int> {
+        let mut data = unsafe { buf.read::<T>() }?;
+        let mut wire = unsafe { data.write() };
+        let res = redox_rt::sys::sys_call_ro(
+            self.fd as usize,
+            &mut wire,
+            syscall::CallFlags::empty(),
+            &[func],
+        )?;
+        unsafe { data.read_from(&wire) };
+        (unsafe { buf.write(data) })?;
+        Ok(res as c_int)
+    }
+
     unsafe fn ioctl_write<T: IoctlData>(&self, buf: IoctlBuffer, func: u64) -> Result<c_int> {
         let data = unsafe { buf.read::<T>() }?;
         let wire = unsafe { data.write() };
         let res = redox_rt::sys::sys_call_wo(
             self.fd as usize,
             &wire,
+            syscall::CallFlags::empty(),
+            &[func],
+        )?;
+        Ok(res as c_int)
+    }
+
+    unsafe fn ioctl_none(&self, buf: IoctlBuffer, func: u64) -> Result<c_int> {
+        buf.assert_none()?;
+        let res = redox_rt::sys::sys_call_wo(
+            self.fd as usize,
+            &[],
             syscall::CallFlags::empty(),
             &[func],
         )?;
@@ -121,12 +146,20 @@ pub(super) unsafe fn ioctl(fd: c_int, func: u8, buf: IoctlBuffer) -> Result<c_in
         match u64::from(func) {
             VERSION => dev.ioctl_rw::<drm_version>(buf, VERSION),
             GET_UNIQUE => dev.ioctl_rw::<drm_unique>(buf, GET_UNIQUE),
+            GET_MAGIC => dev.ioctl_read::<drm_auth>(buf, GET_MAGIC),
             SET_VERSION => dev.ioctl_rw::<drm_set_version>(buf, SET_VERSION),
             GEM_CLOSE => dev.ioctl_write::<drm_gem_close>(buf, GEM_CLOSE),
             GET_CAP => dev.ioctl_rw::<drm_get_cap>(buf, GET_CAP),
             SET_CLIENT_CAP => dev.ioctl_write::<drm_set_client_cap>(buf, SET_CLIENT_CAP),
+            AUTH_MAGIC => dev.ioctl_write::<drm_auth>(buf, AUTH_MAGIC),
+            SET_MASTER => dev.ioctl_none(buf, SET_MASTER),
+            DROP_MASTER => dev.ioctl_none(buf, DROP_MASTER),
             PRIME_HANDLE_TO_FD => dev.prime_handle_to_fd(buf),
             PRIME_FD_TO_HANDLE => dev.prime_fd_to_handle(buf),
+            CRTC_GET_SEQUENCE => dev.ioctl_rw::<drm_crtc_get_sequence>(buf, CRTC_GET_SEQUENCE),
+            CRTC_QUEUE_SEQUENCE => {
+                dev.ioctl_rw::<drm_crtc_queue_sequence>(buf, CRTC_QUEUE_SEQUENCE)
+            }
             MODE_GETRESOURCES => dev.ioctl_rw::<drm_mode_card_res>(buf, MODE_GETRESOURCES),
             MODE_GET_CRTC => dev.ioctl_rw::<drm_mode_crtc>(buf, MODE_GET_CRTC),
             MODE_SET_CRTC => dev.ioctl_rw::<drm_mode_crtc>(buf, MODE_SET_CRTC),
@@ -157,9 +190,29 @@ pub(super) unsafe fn ioctl(fd: c_int, func: u8, buf: IoctlBuffer) -> Result<c_in
             MODE_OBJ_GETPROPERTIES => {
                 dev.ioctl_rw::<drm_mode_obj_get_properties>(buf, MODE_OBJ_GETPROPERTIES)
             }
+            MODE_OBJ_SETPROPERTY => {
+                dev.ioctl_rw::<drm_mode_obj_set_property>(buf, MODE_OBJ_SETPROPERTY)
+            }
             MODE_CURSOR2 => dev.ioctl_rw::<drm_mode_cursor2>(buf, MODE_CURSOR2),
+            MODE_CREATEPROPBLOB => dev.ioctl_rw::<drm_mode_create_blob>(buf, MODE_CREATEPROPBLOB),
+            MODE_DESTROYPROPBLOB => {
+                dev.ioctl_rw::<drm_mode_destroy_blob>(buf, MODE_DESTROYPROPBLOB)
+            }
+            SYNCOBJ_CREATE => dev.ioctl_rw::<drm_syncobj_create>(buf, SYNCOBJ_CREATE),
+            SYNCOBJ_DESTROY => dev.ioctl_rw::<drm_syncobj_destroy>(buf, SYNCOBJ_DESTROY),
+            SYNCOBJ_WAIT => dev.ioctl_rw::<drm_syncobj_wait>(buf, SYNCOBJ_WAIT),
+            SYNCOBJ_RESET => dev.ioctl_rw::<drm_syncobj_array>(buf, SYNCOBJ_RESET),
+            SYNCOBJ_SIGNAL => dev.ioctl_rw::<drm_syncobj_array>(buf, SYNCOBJ_SIGNAL),
+            SYNCOBJ_TIMELINE_WAIT => {
+                dev.ioctl_rw::<drm_syncobj_timeline_wait>(buf, SYNCOBJ_TIMELINE_WAIT)
+            }
+            SYNCOBJ_QUERY => dev.ioctl_rw::<drm_syncobj_timeline_array>(buf, SYNCOBJ_QUERY),
+            SYNCOBJ_TRANSFER => dev.ioctl_rw::<drm_syncobj_transfer>(buf, SYNCOBJ_TRANSFER),
+            SYNCOBJ_TIMELINE_SIGNAL => {
+                dev.ioctl_rw::<drm_syncobj_timeline_array>(buf, SYNCOBJ_TIMELINE_SIGNAL)
+            }
             MODE_GETFB2 => dev.ioctl_rw::<drm_mode_fb_cmd2>(buf, MODE_GETFB2),
-            MODE_CLOSE_FB => dev.ioctl_rw::<drm_mode_closefb>(buf, MODE_CLOSE_FB),
+            MODE_CLOSEFB => dev.ioctl_rw::<drm_mode_closefb>(buf, MODE_CLOSEFB),
             SET_CLIENT_NAME => dev.ioctl_rw::<drm_set_client_name>(buf, SET_CLIENT_NAME),
             _ => {
                 todo_skip!(
