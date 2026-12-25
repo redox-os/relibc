@@ -4,7 +4,7 @@ use alloc::{boxed::Box, ffi::CString, string::String, vec::Vec};
 
 use super::constants::*;
 use crate::{
-    c_str::CStr as CStr2,
+    c_str::{CStr as CStr2, Locale},
     platform::types::{c_char, c_int},
 };
 
@@ -252,6 +252,83 @@ impl Clone for LocaleData {
         };
         data.update_lconv_pointers();
         data
+    }
+}
+
+impl Locale for LocaleData {
+    fn decimal_point(&self) -> &[u8] {
+        &self.b_decimal_point
+    }
+    fn thousands_sep(&self) -> &[u8] {
+        &self.b_thousands_sep
+    }
+    fn grouping(&self) -> &[c_char] {
+        &self.grouping
+    }
+
+    fn int_curr_symbol(&self) -> &[u8] {
+        &self.b_int_curr_symbol
+    }
+    fn currency_symbol(&self) -> &[u8] {
+        &self.b_currency_symbol
+    }
+    fn mon_decimal_point(&self) -> &[u8] {
+        &self.b_mon_decimal_point
+    }
+    fn mon_thousands_sep(&self) -> &[u8] {
+        &self.b_mon_thousands_sep
+    }
+    fn mon_grouping(&self) -> &[c_char] {
+        &self.mon_grouping
+    }
+    fn positive_sign(&self) -> &[u8] {
+        &self.b_positive_sign
+    }
+    fn negative_sign(&self) -> &[u8] {
+        &self.b_negative_sign
+    }
+
+    fn int_frac_digits(&self) -> c_char {
+        self.lconv.int_frac_digits
+    }
+    fn frac_digits(&self) -> c_char {
+        self.lconv.frac_digits
+    }
+    fn p_cs_precedes(&self) -> c_char {
+        self.lconv.p_cs_precedes
+    }
+    fn p_sep_by_space(&self) -> c_char {
+        self.lconv.p_sep_by_space
+    }
+    fn n_cs_precedes(&self) -> c_char {
+        self.lconv.n_cs_precedes
+    }
+    fn n_sep_by_space(&self) -> c_char {
+        self.lconv.n_sep_by_space
+    }
+    fn p_sign_posn(&self) -> c_char {
+        self.lconv.p_sign_posn
+    }
+    fn n_sign_posn(&self) -> c_char {
+        self.lconv.n_sign_posn
+    }
+    fn int_p_cs_precedes(&self) -> c_char {
+        self.lconv.int_p_cs_precedes
+    }
+    fn int_p_sep_by_space(&self) -> c_char {
+        self.lconv.int_p_sep_by_space
+    }
+    fn int_n_cs_precedes(&self) -> c_char {
+        self.lconv.int_n_cs_precedes
+    }
+    fn int_n_sep_by_space(&self) -> c_char {
+        self.lconv.int_n_sep_by_space
+    }
+    fn int_p_sign_posn(&self) -> c_char {
+        self.lconv.int_p_sign_posn
+    }
+    fn int_n_sign_posn(&self) -> c_char {
+        self.lconv.int_n_sign_posn
     }
 }
 

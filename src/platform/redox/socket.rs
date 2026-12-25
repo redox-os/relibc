@@ -115,11 +115,11 @@ fn inner_af_unix(buf: &[u8], mut address_dst: Out<[u8]>) -> usize {
 
     let family = (AF_UNIX as sa_family_t).to_ne_bytes();
     dst_a.copy_from_slice(&family);
-    if dst_b.len() == 0 {
+    if dst_b.is_empty() {
         return PATH_OFF;
     }
 
-    let dst_len = dst_b.copy_common_length_from_slice(&buf);
+    let dst_len = dst_b.copy_common_length_from_slice(buf);
     let nul_len = if let Some(mut nul) = dst_b.get(dst_len) {
         nul.write(0);
         1

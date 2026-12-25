@@ -25,7 +25,7 @@ static mut C_LOCALE: [c_char; 2] = [ByteLiteral::cast_cchar(b'C'), 0];
 mod constants;
 use constants::*;
 mod data;
-use data::*;
+pub(crate) use data::*;
 
 use super::bits_locale_t::locale_t;
 /// constant struct to "C" or "POSIX" locale
@@ -36,7 +36,16 @@ pub const LC_GLOBAL_LOCALE: locale_t = -1isize as locale_t;
 static mut GLOBAL_LOCALE: *mut GlobalLocaleData = ptr::null_mut();
 /// thread-wide locale, used by uselocale() and localeconv()
 #[thread_local]
-pub(crate) static mut THREAD_LOCALE: *mut LocaleData = ptr::null_mut();
+static mut THREAD_LOCALE: *mut LocaleData = ptr::null_mut();
+
+/// Ensure the pointer to locale_t is a valid locale
+pub(crate) fn resolve_locale(loc: locale_t) -> &'static LocaleData {
+    if loc.is_null() || loc == LC_GLOBAL_LOCALE {
+        current_locale()
+    } else {
+        unsafe { &*loc.cast::<LocaleData>() }
+    }
+}
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/localeconv.html>.
 #[unsafe(no_mangle)]
