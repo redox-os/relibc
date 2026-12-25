@@ -910,7 +910,15 @@ impl Linker {
                 tcb_masters,
                 Some(&mut scope),
                 scope_kind,
-            )?;
+            )
+            .inspect_err(|err| {
+                if debug {
+                    eprintln!(
+                        "[ld.so]: failed to link dependency of {:?}: {err:?}",
+                        obj.path_c
+                    );
+                }
+            })?;
         }
 
         objects_data.push(Some(elf));
