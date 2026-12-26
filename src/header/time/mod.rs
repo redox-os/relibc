@@ -5,13 +5,16 @@
 use crate::{
     c_str::{CStr, CString},
     error::{Errno, ResultExt},
+    fs::File,
     header::{
         errno::{EINVAL, ENOMEM, EOVERFLOW, ETIMEDOUT},
+        fcntl::{O_CLOEXEC, O_RDONLY},
         signal::sigevent,
         stdlib,
         time::posix_tz::PosixTz,
         unistd::readlink,
     },
+    io::{BufRead, BufReader},
     out::Out,
     platform::{
         self, Pal, Sys,
@@ -110,6 +113,8 @@ pub static mut tzname: TzName = TzName([ptr::null_mut(); 2]);
 
 #[unsafe(no_mangle)]
 pub static mut getdate_err: c_int = 0;
+
+static GETDATE_TM: RawCell<tm> = RawCell::new(blank_tm());
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/time.h.html>.
 #[repr(C)]
@@ -317,10 +322,68 @@ pub unsafe extern "C" fn difftime(time1: time_t, time0: time_t) -> c_double {
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/getdate.html>.
-// #[unsafe(no_mangle)]
-#[expect(unused_variables, reason = "function not yet implemented")]
-pub unsafe extern "C" fn getdate(string: *const c_char) -> *const tm {
-    unimplemented!();
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn getdate(input: *const c_char) -> *const tm {
+    let err = unsafe { getdate_r(input, GETDATE_TM.as_mut_ptr()) };
+    unsafe {
+        getdate_err = err;
+    }
+
+    if err == 0 {
+        GETDATE_TM.as_mut_ptr().cast_const()
+    } else {
+        ptr::null()
+    }
+}
+
+/// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/getdate.html>.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn getdate_r(input: *const c_char, out: *mut tm) -> c_int {
+    let Some(input) = (unsafe { CStr::from_nullable_ptr(input) }) else {
+        return GetDateError::InputInvalid as _;
+    };
+    if out.is_null() {
+        return GetDateError::NoMatches as _;
+    }
+    let Some(path) = stdlib::getenv_cstr(c"DATEMSK") else {
+        return GetDateError::DatemskUndefined as _;
+    };
+    if path.is_empty() {
+        return GetDateError::DatemskUndefined as _;
+    }
+    let Ok(file) = File::open(path, O_CLOEXEC | O_RDONLY).map(BufReader::new) else {
+        return GetDateError::DatemskOpenFailed as _;
+    };
+    for line in file.lines() {
+        let Ok(line) = line else {
+            return GetDateError::ReadFailed as _;
+        };
+        let Ok(line) = CString::new(line) else {
+            continue;
+        };
+
+        let mut tm = blank_tm();
+        let end = unsafe { strptime(input.as_ptr(), line.as_ptr(), &raw mut tm) };
+
+        if !end.is_null() && unsafe { *end == 0 } {
+            unsafe { out.write(tm) };
+            return 0;
+        }
+    }
+
+    GetDateError::NoMatches as _
+}
+
+/// [`getdate`] errors directly from the man pages.
+enum GetDateError {
+    DatemskUndefined = 1,
+    DatemskOpenFailed,
+    FileStatus,
+    TemplateNotRegular,
+    ReadFailed,
+    AllocFailed,
+    NoMatches,
+    InputInvalid,
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/gmtime.html>.
