@@ -76,6 +76,8 @@ include = [
   "Elf32_Verneed",
   "Elf64_Verneed",
   "Elf64_Vernaux",
+  "Elf32_Versym",
+  "Elf64_Versym",
   "Elf64_auxv_t",
   "Elf32_Nhdr",
   "Elf64_Nhdr",
