@@ -1,11 +1,14 @@
-use core::slice;
+use core::{
+    ffi::{c_ulong, c_void},
+    slice,
+};
 
-use redox_ioctl::{IoctlData, drm::*};
+use redox_ioctl::{IoctlData, drm::*, drm_virtgpu::*};
 use redox_protocols::protocol::F_SETFD;
 use syscall::flag::O_RDWR;
 
 use crate::{
-    error::{Errno, Result},
+    error::{Errno, Result, ResultExt},
     header::{errno::EINVAL, fcntl::sys::FD_CLOEXEC},
     platform::types::c_int,
 };
@@ -138,6 +141,25 @@ impl Dev {
         unsafe { buf.write(data) }?;
         Ok(0)
     }
+
+    unsafe fn virtgpu_getparam(&self, buf: &IoctlBuffer) -> core::prelude::v1::Result<i32, Errno> {
+        let data = unsafe { buf.read::<drm_virtgpu_getparam>() }?;
+        let mut wire = drm_virtgpu_getparam {
+            param: data.param,
+            value: 0,
+        };
+        let res = redox_rt::sys::sys_call_rw(
+            self.fd as usize,
+            unsafe {
+                &mut *core::ptr::from_mut(&mut wire)
+                    .cast::<[u8; size_of::<drm_virtgpu_getparam>()]>()
+            },
+            syscall::CallFlags::empty(),
+            &[(REDOX_DRM_DRIVER_VIRTGPU << 8) | u64::from(DRM_VIRTGPU_GETPARAM)],
+        )?;
+        unsafe { *(data.value as *mut c_int) = wire.value as c_int };
+        Ok(res as c_int)
+    }
 }
 
 pub(super) unsafe fn ioctl(fd: c_int, func: u8, buf: IoctlBuffer) -> Result<c_int> {
@@ -207,6 +229,90 @@ pub(super) unsafe fn ioctl(fd: c_int, func: u8, buf: IoctlBuffer) -> Result<c_in
                     0,
                     "unimplemented DRM ioctl({}, 0x{:02x}, {:?})",
                     fd,
+                    func,
+                    buf
+                );
+                Err(Errno(EINVAL))
+            }
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn redox_drm_driver_ioctl_v1(
+    fd: c_int,
+    driver: c_ulong,
+    request: c_ulong,
+    out: *mut c_void,
+) -> c_int {
+    // See https://docs.kernel.org/userspace-api/ioctl/ioctl-decoding.html for details
+    let dir = (request >> 30) & 0b11;
+    let size = ((request >> 16) & 0x3FFF) as usize;
+    let name = (((request >> 8) & 0xFF) as u8) as char;
+    let func = (request & 0xFF) as u8;
+    match name {
+        'd' => {
+            let buf = match dir {
+                0b10 => IoctlBuffer::Read(out, size),
+                0b01 => IoctlBuffer::Write(out, size),
+                0b11 => IoctlBuffer::ReadWrite(out, size),
+                _ => IoctlBuffer::None,
+            };
+            unsafe { drm_driver_ioctl_inner(fd, driver, func, buf) }.or_minus_one_errno()
+        }
+        _ => Err(Errno(EINVAL)).or_minus_one_errno(),
+    }
+}
+
+unsafe fn drm_driver_ioctl_inner(
+    fd: c_int,
+    driver: c_ulong,
+    func: u8,
+    buf: IoctlBuffer,
+) -> Result<c_int> {
+    let dev = Dev::new(fd)?;
+    let driver = u64::from(driver);
+    let func = u32::from(func.wrapping_sub(0x40 /* DRM_COMMAND_BASE */));
+    let combined_func = (driver << 8) | u64::from(func);
+    unsafe {
+        match (driver, func) {
+            (REDOX_DRM_DRIVER_VIRTGPU, DRM_VIRTGPU_MAP) => {
+                dev.ioctl_rw::<drm_virtgpu_map>(buf, combined_func)
+            }
+            (REDOX_DRM_DRIVER_VIRTGPU, DRM_VIRTGPU_EXECBUFFER) => {
+                dev.ioctl_rw::<drm_virtgpu_execbuffer>(buf, combined_func)
+            }
+            (REDOX_DRM_DRIVER_VIRTGPU, DRM_VIRTGPU_GETPARAM) => dev.virtgpu_getparam(&buf),
+            (REDOX_DRM_DRIVER_VIRTGPU, DRM_VIRTGPU_RESOURCE_CREATE) => {
+                dev.ioctl_rw::<drm_virtgpu_resource_create>(buf, combined_func)
+            }
+            (REDOX_DRM_DRIVER_VIRTGPU, DRM_VIRTGPU_RESOURCE_INFO) => {
+                dev.ioctl_rw::<drm_virtgpu_resource_info>(buf, combined_func)
+            }
+            (REDOX_DRM_DRIVER_VIRTGPU, DRM_VIRTGPU_TRANSFER_FROM_HOST) => {
+                dev.ioctl_rw::<drm_virtgpu_3d_transfer_from_host>(buf, combined_func)
+            }
+            (REDOX_DRM_DRIVER_VIRTGPU, DRM_VIRTGPU_TRANSFER_TO_HOST) => {
+                dev.ioctl_rw::<drm_virtgpu_3d_transfer_to_host>(buf, combined_func)
+            }
+            (REDOX_DRM_DRIVER_VIRTGPU, DRM_VIRTGPU_WAIT) => {
+                dev.ioctl_rw::<drm_virtgpu_3d_wait>(buf, combined_func)
+            }
+            (REDOX_DRM_DRIVER_VIRTGPU, DRM_VIRTGPU_GET_CAPS) => {
+                dev.ioctl_rw::<drm_virtgpu_get_caps>(buf, combined_func)
+            }
+            (REDOX_DRM_DRIVER_VIRTGPU, DRM_VIRTGPU_RESOURCE_CREATE_BLOB) => {
+                dev.ioctl_rw::<drm_virtgpu_resource_create_blob>(buf, combined_func)
+            }
+            (REDOX_DRM_DRIVER_VIRTGPU, DRM_VIRTGPU_CONTEXT_INIT) => {
+                dev.ioctl_rw::<drm_virtgpu_context_init>(buf, combined_func)
+            }
+            _ => {
+                todo_skip!(
+                    0,
+                    "unimplemented drm_driver_ioctl({}, {}, 0x{:02x}, {:?})",
+                    fd,
+                    driver,
                     func,
                     buf
                 );

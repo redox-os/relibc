@@ -9,3 +9,4 @@ mod ioctl_data;
 pub use ioctl_data::IoctlData;
 
 pub mod drm;
+pub mod drm_virtgpu;
