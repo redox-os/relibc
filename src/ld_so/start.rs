@@ -483,7 +483,7 @@ fn stage2(
     }
 
     let Some(path) = resolve_path_name(&name_or_path, &envs) else {
-        eprintln!("[ld.so]: failed to locate '{name_or_path}'");
+        eprintln!("[ld.so]: failed to locate {name_or_path:?}");
         unistd::_exit(1);
     };
 
@@ -509,7 +509,7 @@ fn stage2(
     let (entry, new_objects) = match linker.load_program(&path, base_addr) {
         Ok(entry) => entry,
         Err(err) => {
-            eprintln!("[ld.so]: failed to link '{path}': {err:?}");
+            eprintln!("[ld.so]: failed to link {path:?}: {err:?}");
             eprintln!("[ld.so]: enable debug output with `LD_DEBUG=all` for more information");
             unistd::_exit(1);
         }
@@ -524,7 +524,7 @@ fn stage2(
         obj.run_init();
     }
     if is_manual {
-        eprintln!("[ld.so]: entry '{path}': {entry:#x}");
+        eprintln!("[ld.so]: entry {path:?}: {entry:#x}");
     }
     entry
 }
