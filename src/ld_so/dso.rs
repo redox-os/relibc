@@ -161,6 +161,8 @@ pub(super) struct Dynamic<'data> {
     symbols: &'data [Sym],
     explicit_addend: bool,
     pltrelsz: usize,
+    flags: u32,
+    flags_1: u32,
 }
 
 impl<'data> Dynamic<'data> {
@@ -1031,6 +1033,8 @@ impl DSO {
         let mut explicit_addend = None;
         let mut pltrelsz = None;
         let mut debug = None;
+        let mut flags = 0;
+        let mut flags_1 = 0;
         let mut symtab_ptr = None;
         let (mut rel_ptr, mut rel_len) = (None, None);
         let (mut relr_ptr, mut relr_len) = (None, None);
@@ -1121,7 +1125,7 @@ impl DSO {
                 }
 
                 elf::DT_PLTGOT => {
-                    got = Some(NonNull::new(ptr as *mut usize).expect("DT_PLTGOT is NULL"));
+                    got = Some(NonNull::new(ptr as *mut usize).expect("DT_PLTGOT is never NULL"));
                 }
 
                 elf::DT_NEEDED => needed.push(entry),
@@ -1172,11 +1176,18 @@ impl DSO {
                     assert_eq!(val_usize, size_of::<Sym>());
                 }
 
+                elf::DT_BIND_NOW => flags |= elf::DF_BIND_NOW,
+                elf::DT_SYMBOLIC => flags |= elf::DF_SYMBOLIC,
+                elf::DT_TEXTREL => flags |= elf::DF_TEXTREL,
+                elf::DT_FLAGS => flags |= u32::try_from(val).expect("DT_FLAGS constants is u32"),
+                elf::DT_FLAGS_1 => {
+                    flags_1 |= u32::try_from(val).expect("DT_FLAGS_1 constants is u32")
+                }
                 _ => {}
             }
         }
 
-        let hash_table = hash_table.expect("either DT_GNU_HASH and/or DT_HASH mut be present");
+        let hash_table = hash_table.expect("either DT_GNU_HASH and/or DT_HASH must be present");
 
         let strtab_offset = strtab_offset.expect("DT_STRTAB must be present");
         let strtab_size = strtab_size.expect("DT_STRSZ must be present");
@@ -1272,6 +1283,8 @@ impl DSO {
                 relr,
                 explicit_addend: explicit_addend.unwrap_or_default(),
                 pltrelsz: pltrelsz.unwrap_or_default(),
+                flags,
+                flags_1,
             },
             debug,
         ))
@@ -1449,7 +1462,16 @@ impl DSO {
         Ok(())
     }
 
-    pub fn lazy_relocate(&self, global_scope: &Scope, resolve: Resolve) -> object::Result<()> {
+    pub fn is_requesting_bind_now(&self) -> bool {
+        // TODO: Handle more DF flags
+        (self.dynamic.flags & elf::DF_BIND_NOW != 0) || (self.dynamic.flags_1 & elf::DF_1_NOW != 0)
+    }
+
+    pub fn lazy_relocate(&self, global_scope: &Scope, mut resolve: Resolve) -> object::Result<()> {
+        if self.is_requesting_bind_now() {
+            resolve = Resolve::Now;
+        }
+
         if resolve == Resolve::Now && self.is_resolved_now.load(Ordering::Acquire) {
             return Ok(());
         }
