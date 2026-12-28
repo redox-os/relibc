@@ -23,12 +23,10 @@ use crate::{
         errno::{EAGAIN, EINTR, ETIMEDOUT},
         time::timespec,
     },
-    out::Out,
     platform::{Pal, Sys, types::c_int},
 };
 use core::{
     hint,
-    mem::MaybeUninit,
     ops::Deref,
     ptr,
     sync::atomic::{AtomicI32, AtomicI32 as AtomicInt, AtomicU32},
@@ -133,19 +131,6 @@ pub enum FutexWaitResult {
     Waited, // possibly spurious
     Stale,  // outdated value
     TimedOut,
-}
-
-pub fn rttime() -> timespec {
-    unsafe {
-        let mut time = MaybeUninit::uninit();
-
-        if let Ok(()) = Sys::clock_gettime(
-            crate::header::time::CLOCK_REALTIME,
-            Out::from_uninit_mut(&mut time),
-        ) {}; // TODO handle error
-
-        time.assume_init()
-    }
 }
 
 pub fn wait_until_generic<F1, F2>(word: &AtomicInt, attempt: F1, mark_long: F2, long: c_int)
