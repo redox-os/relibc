@@ -391,13 +391,22 @@ fn stage2(
                 crate::platform::get_auxv_raw(auxv, redox_rt::auxv_defs::AT_REDOX_PROC_FD)
                     .expect("no proc fd present");
 
-            let ns_fd = crate::platform::get_auxv_raw(auxv, redox_rt::auxv_defs::AT_REDOX_NS_FD)
-                .filter(|&fd| fd != usize::MAX)
-                .map(|fd| {
-                    redox_rt::proc::FdGuard::new(fd)
-                        .to_upper()
-                        .expect("failed to move ns fd to upper table")
-                });
+            let capmode =
+                crate::platform::get_auxv_raw(auxv, redox_rt::auxv_defs::AT_REDOX_CAPMODE)
+                    .unwrap_or(0);
+
+            let ns_fd = if capmode == 1 {
+                None
+            } else {
+                crate::platform::get_auxv_raw(auxv, redox_rt::auxv_defs::AT_REDOX_NS_FD)
+                    .filter(|&fd| fd != usize::MAX)
+                    .map(|fd| {
+                        redox_rt::proc::FdGuard::new(fd)
+                            .to_upper()
+                            .expect("failed to move ns fd to upper table")
+                    })
+            };
+            redox_rt::CAP_MODE.store(capmode == 1, core::sync::atomic::Ordering::Release);
 
             redox_rt::initialize(
                 redox_rt::proc::FdGuard::new(proc_fd)

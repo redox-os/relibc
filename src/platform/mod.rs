@@ -336,8 +336,16 @@ pub unsafe fn init(auxvs: Box<[[usize; 2]]>) {
     let Some(proc_fd) = get_auxv(&auxvs, AT_REDOX_PROC_FD) else {
         panic!("Missing proc and thread fd!");
     };
-    let Some(ns_fd) = get_auxv(&auxvs, AT_REDOX_NS_FD) else {
-        panic!("Missing namespace fd!");
+
+    let capmode = get_auxv(&auxvs, AT_REDOX_CAPMODE).unwrap_or(0);
+
+    let ns_fd = if capmode == 1 {
+        usize::MAX
+    } else {
+        let Some(ns_fd) = get_auxv(&auxvs, AT_REDOX_NS_FD) else {
+            panic!("Missing namespace fd!");
+        };
+        ns_fd
     };
     unsafe {
         redox_rt::initialize(

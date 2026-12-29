@@ -3,6 +3,7 @@ use arrayvec::ArrayString;
 use core::{
     ffi::c_int,
     str::{self, FromStr},
+    sync::atomic::Ordering,
 };
 use redox_path::{RedoxReference, RedoxStr};
 use redox_protocols::protocol::O_CLOEXEC;
@@ -28,6 +29,9 @@ pub use redox_path::RedoxPath;
 // same time forbid signal handlers from running in the meantime, to avoid reentrant deadlock.
 pub fn chdir(path: RedoxStr<'_>) -> Result<()> {
     let _siglock = tmp_disable_signals();
+    if redox_rt::CAP_MODE.load(Ordering::Acquire) {
+        return Err(Error::new(EPERM));
+    }
     let mut cwd_guard = CWD.write();
     let (redox, fd) = match path {
         RedoxStr::Absolute(path) => {
@@ -67,15 +71,14 @@ pub fn chdir(path: RedoxStr<'_>) -> Result<()> {
 }
 
 pub fn fchdir(fd: c_int) -> Result<()> {
+    if redox_rt::CAP_MODE.load(Ordering::Acquire) {
+        return Err(Error::new(EPERM));
+    }
     let mut buf = [0; limits::PATH_MAX];
     let buf = standard_fpath(fd as usize, &mut buf)?;
-    let fd = FdGuard::new(redox_rt::sys::fcntl(
-        fd as usize,
-        redox_protocols::protocol::F_DUPFD,
-        syscall::UPPER_FDTBL_TAG,
-    )?)
-    .to_upper()
-    .unwrap();
+    let fd = FdGuard::new(redox_rt::sys::dup_into_upper(fd as usize, &[])?)
+        .to_upper()
+        .unwrap();
     set_cwd_manual(to_cwd_path(buf.as_ref())?, fd)?;
     Ok(())
 }
@@ -115,10 +118,19 @@ pub fn current_dir() -> Result<CwdGuard> {
     let guard = CWD.read();
 
     if guard.as_ref().is_none() {
-        return Err(Error::new(ENOENT));
+        return Err(Error::new(if redox_rt::CAP_MODE.load(Ordering::Acquire) {
+            EPERM
+        } else {
+            ENOENT
+        }));
     }
 
     Ok(CwdGuard { _siglock, guard })
+}
+
+pub fn clear_cwd() {
+    let _siglock = tmp_disable_signals();
+    *CWD.write() = None;
 }
 
 /// Get standard UNIX path from fpath of a fildes

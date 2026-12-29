@@ -422,6 +422,14 @@ pub fn fexec_impl(
         push(AT_REDOX_CWD_FD)?;
         push(extrainfo.filetable_fd.unwrap_or(usize::MAX))?;
         push(AT_REDOX_FILETABLE_FD)?;
+        push(
+            if crate::CAP_MODE.load(core::sync::atomic::Ordering::Acquire) {
+                1
+            } else {
+                0
+            },
+        )?;
+        push(AT_REDOX_CAPMODE)?;
 
         push(0)?;
 
