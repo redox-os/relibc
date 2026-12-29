@@ -436,7 +436,15 @@ pub unsafe extern "C" fn redox_fpath_v1(fd: usize, dst_base: *mut u8, dst_len: u
 pub unsafe extern "C" fn redox_close_v1(fd: usize) -> RawResult {
     Error::mux(redox_rt::sys::close(fd))
 }
-
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn redox_close_fds_v0(fds: *const usize, len: usize) -> RawResult {
+    let fds_slice = unsafe { slice::from_raw_parts(fds, len) };
+    Error::mux(redox_rt::sys::close_fds(fds_slice))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn redox_close_range_v0(first: usize, last: usize, flags: u32) -> RawResult {
+    Error::mux(redox_rt::sys::close_range(first, last, flags))
+}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn redox_get_pid_v1() -> RawResult {
     redox_rt::sys::posix_getpid() as _
