@@ -907,6 +907,22 @@ pub fn flinkat(fd: usize, dirfd: usize, path: &str, flags: u32) -> Result<()> {
     .map(|_| ())
 }
 
+pub fn symlinkat<T: AsRef<str>>(fd: usize, target: T, linkpath: T) -> Result<()> {
+    let target = target.as_ref();
+    let linkpath = linkpath.as_ref();
+    let mut payload = Vec::with_capacity(target.len() + 1 + linkpath.len());
+    payload.extend_from_slice(target.as_bytes());
+    payload.push(b'\0');
+    payload.extend_from_slice(linkpath.as_bytes());
+
+    std_fs_call_wo(
+        fd,
+        &payload,
+        &StdFsCallMeta::new(StdFsCallKind::Symlinkat, 0, 0),
+    )
+    .map(|_| ())
+}
+
 pub fn fcntl(fd: usize, cmd: usize, arg: usize) -> Result<usize> {
     if cmd == redox_protocols::protocol::F_DUPFD || cmd == F_DUPFD_CLOEXEC {
         let _siglock = tmp_disable_signals();
@@ -1073,6 +1089,87 @@ pub fn close_raw(fd: usize) -> Result<usize> {
     }
 
     res
+}
+
+pub fn close_fds(fds: &[usize]) -> Result<usize> {
+    if fds.is_empty() {
+        return Ok(0);
+    }
+
+    let _siglock = tmp_disable_signals();
+    let fd_guard = current_filetable().fd.lock();
+    let Some(ref sync_fd) = *fd_guard else {
+        return Err(Error::new(EBADF));
+    };
+
+    let valid_fds: Vec<usize> = {
+        let fdtbl_guard = current_filetable().inner.lock();
+        let mut seen = BTreeSet::new();
+        fds.iter()
+            .copied()
+            .filter(|&fd| fdtbl_guard.get_fd_flags(fd).is_ok() && seen.insert(fd))
+            .collect()
+    };
+
+    if valid_fds.is_empty() {
+        return Ok(0);
+    }
+
+    let payload = unsafe {
+        core::slice::from_raw_parts(
+            valid_fds.as_ptr().cast::<u8>(),
+            valid_fds.len() * core::mem::size_of::<usize>(),
+        )
+    };
+    let closed_count = sync_fd.call_wo(
+        payload,
+        syscall::CallFlags::empty(),
+        &[syscall::flag::FileTableVerb::Close as u64],
+    )?;
+
+    {
+        let mut fdtbl_guard = current_filetable().inner.lock();
+        for &fd in &valid_fds {
+            let _ = fdtbl_guard.remove(fd);
+        }
+    }
+
+    Ok(closed_count)
+}
+
+pub fn close_range(first: usize, last: usize, flags: u32) -> Result<usize> {
+    if first > last {
+        return Err(Error::new(EINVAL));
+    }
+
+    if flags != 0 {
+        let _siglock = tmp_disable_signals();
+        let mut fdtbl_guard = current_filetable().inner.lock();
+        let targets: Vec<usize> = fdtbl_guard
+            .iter()
+            .map(|(fd, _flags)| fd)
+            .filter(|&fd| (first..=last).contains(&fd))
+            .collect();
+
+        let count = targets.len();
+        for fd in targets {
+            let cur_flags = fdtbl_guard.get_fd_flags(fd)?;
+            fdtbl_guard.set_fd_flags(fd, cur_flags | O_CLOEXEC)?;
+        }
+        return Ok(count);
+    }
+
+    let targets: Vec<usize> = {
+        let _siglock = tmp_disable_signals();
+        let fdtbl_guard = current_filetable().inner.lock();
+        fdtbl_guard
+            .iter()
+            .map(|(fd, _flags)| fd)
+            .filter(|&fd| (first..=last).contains(&fd))
+            .collect()
+    };
+
+    close_fds(&targets)
 }
 
 pub struct FdTbl {

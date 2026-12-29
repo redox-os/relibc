@@ -1644,23 +1644,22 @@ impl Pal for Sys {
     }
 
     fn symlinkat(path1: CStr, fd: c_int, path2: CStr) -> Result<()> {
-        let _siglock = tmp_disable_signals();
-        let mut file = File::createat(
-            fd,
-            path2,
-            fcntl::O_WRONLY
-                | fcntl::O_CLOEXEC
-                | fcntl::O_SYMLINK // create a symlink
-                | fcntl::O_NOFOLLOW // do not follow symlink
-                | fcntl::O_EXCL // throw EEXIST if already exist
-                | fcntl::O_PATH, // do not throw ELOOP because of O_NOFOLLOW
-            0o777,
-        )?;
+        let target: Cow<'_, str> = RedoxStr::new_from_c(path1.to_cstr())
+            .ok_or(Errno(EINVAL))?
+            .into();
+        let linkpath: Cow<'_, str> = RedoxStr::new_from_c(path2.to_cstr())
+            .ok_or(Errno(EINVAL))?
+            .into();
 
-        file.write(path1.to_bytes())
-            .map_err(|err| Errno(err.raw_os_error().unwrap_or(EIO)))?;
+        if fd == fcntl::AT_FDCWD {
+            let cwd_guard = path::current_dir()?;
+            let cwd = cwd_guard.as_ref().ok_or(Errno(ENOENT))?;
 
-        Ok(())
+            redox_rt::sys::symlinkat(cwd.fd.as_raw_fd(), &target.as_ref(), &linkpath.as_ref())
+        } else {
+            redox_rt::sys::symlinkat(fd as usize, &target.as_ref(), &linkpath.as_ref())
+        }
+        .map_err(Into::into)
     }
 
     fn sync() -> Result<()> {
