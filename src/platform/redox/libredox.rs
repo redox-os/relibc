@@ -828,3 +828,26 @@ pub unsafe extern "C" fn redox_sched_get_affinity_v0(
         sched_get_affinity(thread, unsafe { slice::from_raw_parts_mut(cpuset, len) }).map(|()| 0),
     )
 }
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn redox_get_cwdfd_v0() -> RawResult {
+    Error::mux(super::path::current_dir().map(|cwd| cwd.as_ref().unwrap().fd.as_raw_fd()))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn redox_cap_enter_v0() -> RawResult {
+    Error::mux(
+        super::caprights::cap_enter()
+            .map(|()| 0)
+            .map_err(Into::into),
+    )
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn redox_cap_getmode_v0() -> RawResult {
+    let mut mode: c_uint = 0;
+    let res = unsafe { super::caprights::cap_getmode(&mut mode) }
+        .map(|()| mode as usize)
+        .map_err(Into::into);
+    Error::mux(res)
+}

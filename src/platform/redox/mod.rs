@@ -75,6 +75,7 @@ use crate::{
 
 pub use redox_rt::proc::FdGuard;
 
+pub mod caprights;
 mod epoll;
 mod event;
 pub(crate) mod exec;
