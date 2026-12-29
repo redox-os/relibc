@@ -73,7 +73,14 @@ pub unsafe extern "C" fn crypt_r(
         unsafe { *data = crypt_data::new() };
     }
 
+    if key.is_null() {
+        return ptr::null_mut();
+    }
     let key = unsafe { CStr::from_ptr(key) }.to_bytes();
+    if setting.is_null() {
+        platform::ERRNO.set(EINVAL);
+        return ptr::null_mut();
+    }
     let Ok(setting) = unsafe { CStr::from_ptr(setting) }.to_str() else {
         platform::ERRNO.set(EINVAL);
         return ptr::null_mut();

@@ -63,7 +63,11 @@ pub unsafe extern "C" fn inet_addr(cp: *const c_char) -> in_addr_t {
 /// structure that `inp` points to.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn inet_aton(cp: *const c_char, inp: *mut in_addr) -> c_int {
-    let cp_cstr = unsafe { CStr::from_ptr(cp) };
+    let cp_cstr = if cp.is_null() {
+        return 0; // invalid input
+    } else {
+        unsafe { CStr::from_ptr(cp) }
+    };
     let Ok(result) = inet_aton_inner(cp_cstr.to_bytes()) else {
         return 0;
     };
@@ -274,6 +278,9 @@ pub unsafe extern "C" fn inet_ntop(
 /// numeric binary form.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn inet_pton(af: c_int, src: *const c_char, dst: *mut c_void) -> c_int {
+    if src.is_null() {
+        return 0; // invalid input
+    }
     if af == AF_INET {
         let s_addr = unsafe {
             slice::from_raw_parts_mut(

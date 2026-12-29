@@ -11,12 +11,15 @@ use crate::{
     error::{Errno, ResultExtPtrMut},
     fs::File,
     header::{
-        errno::{self, ENOENT},
+        errno::{self, EINVAL, ENOENT},
         fcntl, stdlib,
         unistd::path::PathSearchIter,
     },
     io::Read,
-    platform::types::{c_char, c_int},
+    platform::{
+        ERRNO,
+        types::{c_char, c_int},
+    },
 };
 
 // Can't use &str because of the mutability
@@ -119,6 +122,10 @@ pub unsafe extern "C" fn uselocale(newloc: locale_t) -> locale_t {
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/newlocale.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn newlocale(mask: c_int, locale: *const c_char, base: locale_t) -> locale_t {
+    if locale.is_null() {
+        ERRNO.set(EINVAL);
+        return ptr::null_mut();
+    }
     let name = unsafe { CStr::from_ptr(locale) }
         .to_string_lossy()
         .into_owned();
