@@ -1,0 +1,33 @@
+sys_includes = ["stdint.h", "stdbool.h", "sys/caprights.h", "sys/types.h", "fcntl.h"]
+
+include_guard = "_SYS_CAPSICUM_H_"
+language = "C"
+style = "Tag"
+cpp_compat = true
+
+after_includes = '''
+#define CAPRIGHT(idx, bit) ((UINT64_C(1) << (57 + (idx))) | (bit))
+#define CAPRVER(right) ((int)((right) >> 62))
+#define CAPVER(rights) CAPRVER((rights)->cr_rights[0])
+#define CAPARSIZE(rights) (CAPVER(rights) + 2)
+#define CAPIDXBIT(right) ((int)(((right) >> 57) & 0x1f))
+
+#define cap_rights_init(...) __cap_rights_init(CAP_RIGHTS_VERSION, __VA_ARGS__, 0ULL)
+#define cap_rights_set(...) __cap_rights_set(__VA_ARGS__, 0ULL)
+#define cap_rights_clear(...) __cap_rights_clear(__VA_ARGS__, 0ULL)
+#define cap_rights_is_set(...) __cap_rights_is_set(__VA_ARGS__, 0ULL)
+#define cap_rights_get(fd, rights) __cap_rights_get(CAP_RIGHTS_VERSION, (fd), (rights))
+
+#define CAP_NONE(rights) do { \
+    (rights)->cr_rights[0] = ((uint64_t)CAP_RIGHTS_VERSION << 62) | CAPRIGHT(0, 0ULL); \
+    (rights)->cr_rights[1] = CAPRIGHT(1, 0ULL); \
+} while (0)
+
+#define CAP_ALL(rights) do { \
+    (rights)->cr_rights[0] = ((uint64_t)CAP_RIGHTS_VERSION << 62) | CAP_ALL0; \
+    (rights)->cr_rights[1] = CAP_ALL1; \
+} while (0)
+'''
+
+[export]
+item_types = ["constants", "enums", "structs", "unions", "typedefs", "functions"]
