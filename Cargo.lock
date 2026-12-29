@@ -280,8 +280,7 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 [[package]]
 name = "libredox"
 version = "0.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94c8350351a0e3f53f972fe6a43cf6188a8765f2fa14b3886c7cc93abbe4f71c"
+source = "git+https://gitlab.redox-os.org/Ibuki.O/libredox.git?branch=capsicum#9dd54d1dbb44bab4ff05e24fccbc6268325ea22b"
 dependencies = [
  "bitflags",
  "libc",
@@ -482,7 +481,7 @@ checksum = "083c57139a99303d842a4cfe1f0fd6483d77d81eda1442be84bcb1a0f737ed96"
 [[package]]
 name = "redox-rings"
 version = "0.2.1"
-source = "git+https://gitlab.redox-os.org/redox-os/redox-rings.git#ca86de024e2d1eec3e2777653949125f50408cce"
+source = "git+https://gitlab.redox-os.org/redox-os/redox-rings.git#f0775f826330ff03e60ee1f33888c9b870a83777"
 dependencies = [
  "bitflags",
  "redox_syscall",
@@ -516,8 +515,8 @@ dependencies = [
 
 [[package]]
 name = "redox_syscall"
-version = "0.10.0"
-source = "git+https://gitlab.redox-os.org/redox-os/kernel/#158bc616967e391fb026dc4b2390382b20b7f374"
+version = "0.10.2"
+source = "git+https://gitlab.redox-os.org/Ibuki.O/kernel.git?branch=capsicum#c15fa63c4914aa30b0ff659304990862de372be3"
 dependencies = [
  "bitflags",
 ]

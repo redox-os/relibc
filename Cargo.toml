@@ -71,8 +71,8 @@ bitflags = "2"
 ioslice = { version = "0.6", default-features = false }
 plain = "0.2"
 redox-path = "0.4.1"
-redox_protocols = { package = "libredox", version = "0.2.3", default-features = false, features = ["protocol"] }
-redox_syscall = "0.10"
+redox_protocols = { package = "libredox", git = "https://gitlab.redox-os.org/Ibuki.O/libredox.git", branch = "capsicum", default-features = false, features = ["protocol"] }
+redox_syscall = { git = "https://gitlab.redox-os.org/Ibuki.O/kernel.git", branch = "capsicum" }
 
 [build-dependencies]
 cc = "1"
@@ -152,4 +152,5 @@ panic = "abort"
 panic = "abort"
 
 [patch.crates-io]
-redox_syscall = {git = "https://gitlab.redox-os.org/redox-os/kernel/"}
+redox_syscall = { git = "https://gitlab.redox-os.org/Ibuki.O/kernel.git", branch = "capsicum" }
+libredox = { git = "https://gitlab.redox-os.org/Ibuki.O/libredox.git", branch = "capsicum" }
