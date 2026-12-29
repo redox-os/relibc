@@ -11,7 +11,7 @@ use crate::{
     error::{Errno, ResultExt, ResultExtPtrMut},
     fs::File,
     header::{
-        errno::{EINVAL, EIO, ENOMEM, ENOTDIR},
+        errno::{EINVAL, EIO, ENOENT, ENOMEM, ENOTDIR},
         fcntl, stdlib, string, sys_stat,
     },
     out::Out,
@@ -290,6 +290,10 @@ pub unsafe extern "C" fn dirfd(dirp: &mut DIR) -> c_int {
 /// returns a null pointer and sets `errno` to indicate the error.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn opendir(dirname: *const c_char) -> *mut DIR {
+    if dirname.is_null() {
+        platform::ERRNO.set(ENOENT);
+        return ptr::null_mut();
+    }
     let path = unsafe { CStr::from_ptr(dirname) };
 
     DIR::new(path).or_errno_null_mut()
