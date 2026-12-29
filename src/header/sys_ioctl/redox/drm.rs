@@ -142,81 +142,66 @@ impl Dev {
 
 pub(super) unsafe fn ioctl(fd: c_int, func: u8, buf: IoctlBuffer) -> Result<c_int> {
     let dev = Dev::new(fd)?;
+    let func = u64::from(func);
     unsafe {
-        match u64::from(func) {
-            VERSION => dev.ioctl_rw::<drm_version>(buf, VERSION),
-            GET_UNIQUE => dev.ioctl_rw::<drm_unique>(buf, GET_UNIQUE),
-            GET_MAGIC => dev.ioctl_read::<drm_auth>(buf, GET_MAGIC),
-            SET_VERSION => dev.ioctl_rw::<drm_set_version>(buf, SET_VERSION),
-            GEM_CLOSE => dev.ioctl_write::<drm_gem_close>(buf, GEM_CLOSE),
-            GET_CAP => dev.ioctl_rw::<drm_get_cap>(buf, GET_CAP),
-            SET_CLIENT_CAP => dev.ioctl_write::<drm_set_client_cap>(buf, SET_CLIENT_CAP),
-            AUTH_MAGIC => dev.ioctl_write::<drm_auth>(buf, AUTH_MAGIC),
-            SET_MASTER => dev.ioctl_none(buf, SET_MASTER),
-            DROP_MASTER => dev.ioctl_none(buf, DROP_MASTER),
+        match func {
+            VERSION => dev.ioctl_rw::<drm_version>(buf, func),
+            GET_UNIQUE => dev.ioctl_rw::<drm_unique>(buf, func),
+            GET_MAGIC => dev.ioctl_read::<drm_auth>(buf, func),
+            SET_VERSION => dev.ioctl_rw::<drm_set_version>(buf, func),
+            GEM_CLOSE => dev.ioctl_write::<drm_gem_close>(buf, func),
+            GET_CAP => dev.ioctl_rw::<drm_get_cap>(buf, func),
+            SET_CLIENT_CAP => dev.ioctl_write::<drm_set_client_cap>(buf, func),
+            AUTH_MAGIC => dev.ioctl_write::<drm_auth>(buf, func),
+            SET_MASTER => dev.ioctl_none(buf, func),
+            DROP_MASTER => dev.ioctl_none(buf, func),
             PRIME_HANDLE_TO_FD => dev.prime_handle_to_fd(buf),
             PRIME_FD_TO_HANDLE => dev.prime_fd_to_handle(buf),
-            CRTC_GET_SEQUENCE => dev.ioctl_rw::<drm_crtc_get_sequence>(buf, CRTC_GET_SEQUENCE),
-            CRTC_QUEUE_SEQUENCE => {
-                dev.ioctl_rw::<drm_crtc_queue_sequence>(buf, CRTC_QUEUE_SEQUENCE)
-            }
-            MODE_GETRESOURCES => dev.ioctl_rw::<drm_mode_card_res>(buf, MODE_GETRESOURCES),
-            MODE_GET_CRTC => dev.ioctl_rw::<drm_mode_crtc>(buf, MODE_GET_CRTC),
-            MODE_SET_CRTC => dev.ioctl_rw::<drm_mode_crtc>(buf, MODE_SET_CRTC),
-            MODE_CURSOR => dev.ioctl_rw::<drm_mode_cursor>(buf, MODE_CURSOR),
-            MODE_GETGAMMA => dev.ioctl_rw::<drm_mode_crtc_lut>(buf, MODE_GETGAMMA),
-            MODE_SETGAMMA => dev.ioctl_rw::<drm_mode_crtc_lut>(buf, MODE_SETGAMMA),
-            MODE_GETENCODER => dev.ioctl_rw::<drm_mode_get_encoder>(buf, MODE_GETENCODER),
-            MODE_GETCONNECTOR => dev.ioctl_rw::<drm_mode_get_connector>(buf, MODE_GETCONNECTOR),
-            MODE_GETPROPERTY => dev.ioctl_rw::<drm_mode_get_property>(buf, MODE_GETPROPERTY),
-            MODE_SETPROPERTY => {
-                dev.ioctl_rw::<drm_mode_connector_set_property>(buf, MODE_SETPROPERTY)
-            }
-            MODE_GETPROPBLOB => dev.ioctl_rw::<drm_mode_get_blob>(buf, MODE_GETPROPBLOB),
-            MODE_GETFB => dev.ioctl_rw::<drm_mode_fb_cmd>(buf, MODE_GETFB),
-            MODE_ADDFB => dev.ioctl_rw::<drm_mode_fb_cmd>(buf, MODE_ADDFB),
-            MODE_RMFB => dev.ioctl_rw::<standin_for_uint>(buf, MODE_RMFB),
-            MODE_PAGE_FLIP => dev.ioctl_rw::<drm_mode_crtc_page_flip_target>(buf, MODE_PAGE_FLIP),
-            MODE_DIRTYFB => dev.ioctl_rw::<drm_mode_fb_dirty_cmd>(buf, MODE_DIRTYFB),
-            MODE_CREATE_DUMB => dev.ioctl_rw::<drm_mode_create_dumb>(buf, MODE_CREATE_DUMB),
-            MODE_MAP_DUMB => dev.ioctl_rw::<drm_mode_map_dumb>(buf, MODE_MAP_DUMB),
-            MODE_DESTROY_DUMB => dev.ioctl_rw::<drm_mode_destroy_dumb>(buf, MODE_DESTROY_DUMB),
-            MODE_GETPLANERESOURCES => {
-                dev.ioctl_rw::<drm_mode_get_plane_res>(buf, MODE_GETPLANERESOURCES)
-            }
-            MODE_GETPLANE => dev.ioctl_rw::<drm_mode_get_plane>(buf, MODE_GETPLANE),
-            MODE_SETPLANE => dev.ioctl_rw::<drm_mode_set_plane>(buf, MODE_SETPLANE),
-            MODE_ADDFB2 => dev.ioctl_rw::<drm_mode_fb_cmd2>(buf, MODE_ADDFB2),
-            MODE_OBJ_GETPROPERTIES => {
-                dev.ioctl_rw::<drm_mode_obj_get_properties>(buf, MODE_OBJ_GETPROPERTIES)
-            }
-            MODE_OBJ_SETPROPERTY => {
-                dev.ioctl_rw::<drm_mode_obj_set_property>(buf, MODE_OBJ_SETPROPERTY)
-            }
+            CRTC_GET_SEQUENCE => dev.ioctl_rw::<drm_crtc_get_sequence>(buf, func),
+            CRTC_QUEUE_SEQUENCE => dev.ioctl_rw::<drm_crtc_queue_sequence>(buf, func),
+            MODE_GETRESOURCES => dev.ioctl_rw::<drm_mode_card_res>(buf, func),
+            MODE_GET_CRTC => dev.ioctl_rw::<drm_mode_crtc>(buf, func),
+            MODE_SET_CRTC => dev.ioctl_rw::<drm_mode_crtc>(buf, func),
+            MODE_CURSOR => dev.ioctl_rw::<drm_mode_cursor>(buf, func),
+            MODE_GETGAMMA => dev.ioctl_rw::<drm_mode_crtc_lut>(buf, func),
+            MODE_SETGAMMA => dev.ioctl_rw::<drm_mode_crtc_lut>(buf, func),
+            MODE_GETENCODER => dev.ioctl_rw::<drm_mode_get_encoder>(buf, func),
+            MODE_GETCONNECTOR => dev.ioctl_rw::<drm_mode_get_connector>(buf, func),
+            MODE_GETPROPERTY => dev.ioctl_rw::<drm_mode_get_property>(buf, func),
+            MODE_SETPROPERTY => dev.ioctl_rw::<drm_mode_connector_set_property>(buf, func),
+            MODE_GETPROPBLOB => dev.ioctl_rw::<drm_mode_get_blob>(buf, func),
+            MODE_GETFB => dev.ioctl_rw::<drm_mode_fb_cmd>(buf, func),
+            MODE_ADDFB => dev.ioctl_rw::<drm_mode_fb_cmd>(buf, func),
+            MODE_RMFB => dev.ioctl_rw::<standin_for_uint>(buf, func),
+            MODE_PAGE_FLIP => dev.ioctl_rw::<drm_mode_crtc_page_flip_target>(buf, func),
+            MODE_DIRTYFB => dev.ioctl_rw::<drm_mode_fb_dirty_cmd>(buf, func),
+            MODE_CREATE_DUMB => dev.ioctl_rw::<drm_mode_create_dumb>(buf, func),
+            MODE_MAP_DUMB => dev.ioctl_rw::<drm_mode_map_dumb>(buf, func),
+            MODE_DESTROY_DUMB => dev.ioctl_rw::<drm_mode_destroy_dumb>(buf, func),
+            MODE_GETPLANERESOURCES => dev.ioctl_rw::<drm_mode_get_plane_res>(buf, func),
+            MODE_GETPLANE => dev.ioctl_rw::<drm_mode_get_plane>(buf, func),
+            MODE_SETPLANE => dev.ioctl_rw::<drm_mode_set_plane>(buf, func),
+            MODE_ADDFB2 => dev.ioctl_rw::<drm_mode_fb_cmd2>(buf, func),
+            MODE_OBJ_GETPROPERTIES => dev.ioctl_rw::<drm_mode_obj_get_properties>(buf, func),
+            MODE_OBJ_SETPROPERTY => dev.ioctl_rw::<drm_mode_obj_set_property>(buf, func),
             MODE_CURSOR2 => dev.ioctl_rw::<drm_mode_cursor2>(buf, MODE_CURSOR2),
-            MODE_CREATEPROPBLOB => dev.ioctl_rw::<drm_mode_create_blob>(buf, MODE_CREATEPROPBLOB),
-            MODE_DESTROYPROPBLOB => {
-                dev.ioctl_rw::<drm_mode_destroy_blob>(buf, MODE_DESTROYPROPBLOB)
-            }
-            SYNCOBJ_CREATE => dev.ioctl_rw::<drm_syncobj_create>(buf, SYNCOBJ_CREATE),
-            SYNCOBJ_DESTROY => dev.ioctl_rw::<drm_syncobj_destroy>(buf, SYNCOBJ_DESTROY),
-            SYNCOBJ_WAIT => dev.ioctl_rw::<drm_syncobj_wait>(buf, SYNCOBJ_WAIT),
-            SYNCOBJ_RESET => dev.ioctl_rw::<drm_syncobj_array>(buf, SYNCOBJ_RESET),
-            SYNCOBJ_SIGNAL => dev.ioctl_rw::<drm_syncobj_array>(buf, SYNCOBJ_SIGNAL),
-            MODE_LIST_LESSEES => dev.ioctl_rw::<drm_mode_list_lessees>(buf, MODE_LIST_LESSEES),
-            MODE_GET_LEASE => dev.ioctl_rw::<drm_mode_get_lease>(buf, MODE_GET_LEASE),
-            MODE_REVOKE_LEASE => dev.ioctl_rw::<drm_mode_revoke_lease>(buf, MODE_REVOKE_LEASE),
-            SYNCOBJ_TIMELINE_WAIT => {
-                dev.ioctl_rw::<drm_syncobj_timeline_wait>(buf, SYNCOBJ_TIMELINE_WAIT)
-            }
-            SYNCOBJ_QUERY => dev.ioctl_rw::<drm_syncobj_timeline_array>(buf, SYNCOBJ_QUERY),
-            SYNCOBJ_TRANSFER => dev.ioctl_rw::<drm_syncobj_transfer>(buf, SYNCOBJ_TRANSFER),
-            SYNCOBJ_TIMELINE_SIGNAL => {
-                dev.ioctl_rw::<drm_syncobj_timeline_array>(buf, SYNCOBJ_TIMELINE_SIGNAL)
-            }
-            MODE_GETFB2 => dev.ioctl_rw::<drm_mode_fb_cmd2>(buf, MODE_GETFB2),
-            MODE_CLOSEFB => dev.ioctl_rw::<drm_mode_closefb>(buf, MODE_CLOSEFB),
-            SET_CLIENT_NAME => dev.ioctl_rw::<drm_set_client_name>(buf, SET_CLIENT_NAME),
+            MODE_CREATEPROPBLOB => dev.ioctl_rw::<drm_mode_create_blob>(buf, func),
+            MODE_DESTROYPROPBLOB => dev.ioctl_rw::<drm_mode_destroy_blob>(buf, func),
+            SYNCOBJ_CREATE => dev.ioctl_rw::<drm_syncobj_create>(buf, func),
+            SYNCOBJ_DESTROY => dev.ioctl_rw::<drm_syncobj_destroy>(buf, func),
+            SYNCOBJ_WAIT => dev.ioctl_rw::<drm_syncobj_wait>(buf, func),
+            SYNCOBJ_RESET => dev.ioctl_rw::<drm_syncobj_array>(buf, func),
+            SYNCOBJ_SIGNAL => dev.ioctl_rw::<drm_syncobj_array>(buf, func),
+            MODE_LIST_LESSEES => dev.ioctl_rw::<drm_mode_list_lessees>(buf, func),
+            MODE_GET_LEASE => dev.ioctl_rw::<drm_mode_get_lease>(buf, func),
+            MODE_REVOKE_LEASE => dev.ioctl_rw::<drm_mode_revoke_lease>(buf, func),
+            SYNCOBJ_TIMELINE_WAIT => dev.ioctl_rw::<drm_syncobj_timeline_wait>(buf, func),
+            SYNCOBJ_QUERY => dev.ioctl_rw::<drm_syncobj_timeline_array>(buf, func),
+            SYNCOBJ_TRANSFER => dev.ioctl_rw::<drm_syncobj_transfer>(buf, func),
+            SYNCOBJ_TIMELINE_SIGNAL => dev.ioctl_rw::<drm_syncobj_timeline_array>(buf, func),
+            MODE_GETFB2 => dev.ioctl_rw::<drm_mode_fb_cmd2>(buf, func),
+            MODE_CLOSEFB => dev.ioctl_rw::<drm_mode_closefb>(buf, func),
+            SET_CLIENT_NAME => dev.ioctl_rw::<drm_set_client_name>(buf, func),
             _ => {
                 todo_skip!(
                     0,
