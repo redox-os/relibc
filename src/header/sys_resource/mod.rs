@@ -100,10 +100,14 @@ pub const RLIMIT_RTPRIO: c_int = 14;
 /// process continues trying to use the CPU but is preempted,
 /// its time slice expires, or it calls sched_yield(2).
 pub const RLIMIT_RTTIME: c_int = 15;
-/// Non-POSIX, found in glibc.
+/// Non-POSIX.
 ///
 /// Number of limit flavors.
 pub const RLIMIT_NLIMITS: c_int = 16;
+/// Non-POSIX, added for compatibility.
+///
+/// Number of limit flavors.
+pub const RLIM_NLIMITS: c_int = RLIMIT_NLIMITS;
 
 /// Unsigned integer type used for limit values.
 pub type rlim_t = c_ulonglong;
