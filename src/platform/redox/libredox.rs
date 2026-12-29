@@ -48,18 +48,15 @@ pub fn fchmod(fd: usize, new_mode: u16) -> Result<()> {
     Ok(())
 }
 pub fn fchown(fd: usize, new_uid: u32, new_gid: u32) -> Result<()> {
-    /* std_fs_call
-    Error::mux(std_fs_call_wo(
+    std_fs_call_wo(
         fd,
         &[],
         &StdFsCallMeta::new(
-            StdFsCallKind::Fchmod,
+            StdFsCallKind::Fchown,
             (new_uid as u64) | ((new_gid as u64) << 32),
             0,
         ),
-    ))
-    */
-    syscall::fchown(fd, new_uid, new_gid)?;
+    )?;
     Ok(())
 }
 pub fn getdents(fd: usize, buf: &mut [u8], opaque: u64) -> Result<usize> {
@@ -416,7 +413,6 @@ pub unsafe extern "C" fn redox_futimens_v1(fd: usize, times: *const timespec) ->
     let times = unsafe { times.cast::<[timespec; 2]>().as_ref() };
     Error::mux(futimens(fd, times).map(|()| 0))
 }
-/* TODO: Support unlinkat
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn redox_unlinkat_v0(
     fd: usize,
@@ -430,7 +426,6 @@ pub unsafe extern "C" fn redox_unlinkat_v0(
         &StdFsCallMeta::new(StdFsCallKind::Unlinkat, flags as u64, 0),
     ))
 }
-*/
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn redox_fpath_v1(fd: usize, dst_base: *mut u8, dst_len: usize) -> RawResult {
     Error::mux(syscall::fpath(fd, unsafe {

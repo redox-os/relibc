@@ -1,4 +1,4 @@
-use alloc::string::String;
+use alloc::{borrow::Cow, string::String};
 use core::{
     cell::Cell,
     convert::TryFrom,
@@ -13,7 +13,7 @@ use redox_rt::{
     RtTcb,
     signal::tmp_disable_signals,
     sync::Mutex,
-    sys::{Resugid, WaitpidTarget},
+    sys::{Resugid, WaitpidTarget, std_fs_call_ro, std_fs_call_wo},
 };
 use syscall::{
     self, ESRCH, EXDEV, Error, MODE_PERM, StdFsCallKind, StdFsCallMeta,
@@ -375,7 +375,7 @@ impl Pal for Sys {
                 match i32::from(flock.l_type) {
                     F_UNLCK => {
                         let meta = StdFsCallMeta::new(StdFsCallKind::Unlock, start, len);
-                        let r = syscall::std_fs_call(fd as usize, &mut [], &meta);
+                        let r = std_fs_call_wo(fd as usize, &[], &meta);
                         trace_log!(
                             "fcntl({fd}, {} | F_UNLCK, [{start:x}:{:x}]#{}) = {r:?}",
                             if is_ofd { "F_OFD_SETLK" } else { "F_SETLK" },
@@ -392,7 +392,7 @@ impl Pal for Sys {
                             start,
                             len | if is_wrclk { 1 << 63 } else { 0 },
                         );
-                        let r = syscall::std_fs_call(fd as usize, &mut [], &meta);
+                        let r = std_fs_call_wo(fd as usize, &[], &meta);
                         trace_log!(
                             "fcntl({fd}, {} | {}, [{start:x}:{:x}]#{}) = {r:?}",
                             if is_ofd { "F_OFD_SETLK" } else { "F_SETLK" },
@@ -436,20 +436,19 @@ impl Pal for Sys {
                 let meta = StdFsCallMeta::new(StdFsCallKind::GetLock, 0, 0);
                 let payload = &mut [start, len];
                 // `pid` if traditional POSIX otherwise 0
-                let val =
-                    match syscall::std_fs_call(fd as usize, bytes_of_slice_mut(payload), &meta) {
-                        // According to POSIX Issue 8:
-                        // > If no lock is found that would prevent this lock from being created, then
-                        // > the structure shall be left unchanged except for the lock type in `l_type`
-                        // > which shall be set to F_UNLCK.
-                        Err(err) if err.errno == ESRCH => {
-                            flock.l_type = F_UNLCK as i16;
-                            return Ok(0);
-                        }
+                let val = match std_fs_call_ro(fd as usize, bytes_of_slice_mut(payload), &meta) {
+                    // According to POSIX Issue 8:
+                    // > If no lock is found that would prevent this lock from being created, then
+                    // > the structure shall be left unchanged except for the lock type in `l_type`
+                    // > which shall be set to F_UNLCK.
+                    Err(err) if err.errno == ESRCH => {
+                        flock.l_type = F_UNLCK as i16;
+                        return Ok(0);
+                    }
 
-                        Ok(val) => val,
-                        Err(err) => return Err(Errno(err.errno)),
-                    };
+                    Ok(val) => val,
+                    Err(err) => return Err(Errno(err.errno)),
+                };
 
                 debug_assert_ne!(payload[0] & (1 << 63), 1 << 63);
 
@@ -1898,13 +1897,11 @@ impl Pal for Sys {
             return Err(Errno(EINVAL));
         }
         let target = RedoxStr::new_from_c(path.to_cstr()).ok_or(Errno(EINVAL))?;
-        let target = openat2_path(fd, target, 0)?.to_standard();
         let flags = flags.try_into().map_err(|_| Errno(EINVAL))?;
-        let r = redox_rt::sys::unlink(target.as_ref(), flags).map(|_| ());
 
-        if matches!(r, Err(Error { errno: EXDEV })) {
+        let fallback_unlink = |target_path: &str| -> Result<()> {
             // slower path to make this work across scheme
-            let target: RedoxStr<'_> = target.into();
+            let target = RedoxStr::new(target_path).ok_or(Errno(EINVAL))?;
             let (new_dfd, new_target) = path::resolve_open_to_dir(fd, &target)?;
             let mut buf = [0; redox_path::PATH_MAX];
             let target =
@@ -1917,18 +1914,50 @@ impl Pal for Sys {
                 &target,
                 r
             );
-            r?
-        } else {
+            r?;
+            Ok(())
+        };
+
+        if !target.is_relative() {
+            let target = openat2_path(fd, target, 0)?.to_standard();
+            let r = redox_rt::sys::unlink(target.as_ref(), flags).map(|_| ());
+            if matches!(r, Err(Error { errno: EXDEV })) {
+                return fallback_unlink(target.as_ref());
+            }
             trace_log!(
                 "unlinkat ({fd}, {:?}, {:x}): [{}] {:?}",
                 path,
                 flags,
-                &target,
+                target.as_ref(),
                 r
             );
-            r?
-        };
+            r?;
+            return Ok(());
+        }
 
+        let target: Cow<'_, str> = target.into();
+        let r = if fd == fcntl::AT_FDCWD {
+            let cwd_guard = path::current_dir()?;
+            let cwd = cwd_guard.as_ref().ok_or(Errno(ENOENT))?;
+
+            redox_rt::sys::unlinkat(cwd.fd.as_raw_fd(), &target.as_ref(), flags)
+        } else {
+            redox_rt::sys::unlinkat(fd as usize, &target.as_ref(), flags)
+        }
+        .map(|_| ());
+
+        if matches!(r, Err(Error { errno: EXDEV })) {
+            return fallback_unlink(target.as_ref());
+        }
+
+        trace_log!(
+            "unlinkat ({fd}, {:?}, {:x}): [{}] {:?}",
+            path,
+            flags,
+            target.as_ref(),
+            r
+        );
+        r?;
         Ok(())
     }
 

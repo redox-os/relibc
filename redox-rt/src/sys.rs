@@ -822,11 +822,14 @@ pub fn unlink<T: AsRef<str>>(path: T, flags: usize) -> Result<usize> {
         syscall::O_DIRECTORY | O_CLOEXEC,
         0,
     )?);
-    let reference_str = reference.as_ref();
+    unlinkat(root_fd.as_raw_fd(), reference, flags)
+}
+pub fn unlinkat<T: AsRef<str>>(fd: usize, path: T, flags: usize) -> Result<usize> {
+    let path = path.as_ref();
     unsafe {
-        root_fd.as_raw_fd().raw_call(
-            reference_str.as_ptr(),
-            reference_str.len(),
+        fd.raw_call(
+            path.as_ptr(),
+            path.len(),
             CallFlags::STD_FS | CallFlags::WRITE,
             &StdFsCallMeta::new(StdFsCallKind::Unlinkat, flags as u64, 0),
         )
@@ -878,13 +881,15 @@ pub fn fstat(fd: usize, stat: &mut syscall::Stat) -> Result<usize> {
     res
 }
 
-pub fn frenameat(
+pub fn renameat<T: AsRef<str>>(
     old_dir: usize,
-    old_path: &str,
+    old_path: T,
     new_dir: usize,
-    new_path: &str,
+    new_path: T,
     flags: u32,
 ) -> Result<()> {
+    let old_path = old_path.as_ref();
+    let new_path = new_path.as_ref();
     let mut payload = Vec::with_capacity(old_path.len() + 1 + new_path.len());
     payload.extend_from_slice(old_path.as_bytes());
     payload.push(b'\0');
@@ -893,16 +898,16 @@ pub fn frenameat(
     std_fs_call_wo(
         &[old_dir, new_dir][..],
         &payload,
-        &StdFsCallMeta::new(StdFsCallKind::Frenameat, u64::from(flags), 0),
+        &StdFsCallMeta::new(StdFsCallKind::Renameat, u64::from(flags), 0),
     )
     .map(|_| ())
 }
 
-pub fn flinkat(fd: usize, dirfd: usize, path: &str, flags: u32) -> Result<()> {
+pub fn linkat<T: AsRef<str>>(fd: usize, dirfd: usize, path: T, flags: u32) -> Result<()> {
     std_fs_call_wo(
         &[fd, dirfd][..],
-        path.as_bytes(),
-        &StdFsCallMeta::new(StdFsCallKind::Flinkat, u64::from(flags), 0),
+        path.as_ref().as_bytes(),
+        &StdFsCallMeta::new(StdFsCallKind::Linkat, u64::from(flags), 0),
     )
     .map(|_| ())
 }
