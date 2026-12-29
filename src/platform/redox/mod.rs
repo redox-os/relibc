@@ -873,7 +873,7 @@ impl Pal for Sys {
         let new_path = RedoxStr::new_from_c(newpath.to_cstr()).ok_or(Error::new(EINVAL))?;
         let (new_dfd, new_target) = path::resolve_open_to_dir(fd2, &new_path)?;
 
-        let r = redox_rt::sys::flinkat(
+        let r = redox_rt::sys::linkat(
             *file as usize,
             new_dfd.as_raw_fd(),
             new_target.as_ref(),
@@ -881,7 +881,7 @@ impl Pal for Sys {
         );
 
         trace_log!(
-            "flinkat({fd1}, {oldpath:?}, {fd2}, {newpath:?}, {flags:x}) = [{:?}] {:?}",
+            "linkat({fd1}, {oldpath:?}, {fd2}, {newpath:?}, {flags:x}) = [{:?}] {:?}",
             new_target.as_ref(),
             r
         );
@@ -1255,7 +1255,7 @@ impl Pal for Sys {
         let (old_dfd, old_target) = path::resolve_open_to_dir(old_dir, &oldpath)?;
         let (new_dfd, new_target) = path::resolve_open_to_dir(new_dir, &newpath)?;
 
-        let r = redox_rt::sys::frenameat(
+        let r = redox_rt::sys::renameat(
             old_dfd.as_raw_fd(),
             old_target.as_ref(),
             new_dfd.as_raw_fd(),
@@ -1264,7 +1264,7 @@ impl Pal for Sys {
         );
 
         trace_log!(
-            "frenameat({old_dir}, {old_path:?}, {new_dir}, {new_path:?}, {flags:x}) = [{:?}] {:?}",
+            "renameat({old_dir}, {old_path:?}, {new_dir}, {new_path:?}, {flags:x}) = [{:?}] {:?}",
             new_target.as_ref(),
             r
         );

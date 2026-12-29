@@ -1,18 +1,11 @@
 use crate::{
     error::{Errno, Result},
-    header::errno::{EFAULT, EINVAL},
+    header::errno::EFAULT,
     platform::types::c_uint,
 };
 use alloc::vec::Vec;
 use core::sync::atomic::Ordering;
-use ioslice::IoSlice;
-use redox_protocols::protocol::O_CLOEXEC;
-use redox_rt::proc::FdGuard;
-use syscall::{
-    F_GETCAP, F_SETCAP, O_DIRECTORY, O_RDONLY, data::TypedCapRights, dirent::DirentIter,
-};
-
-use super::libredox::getdents;
+use syscall::{F_GETCAP, F_SETCAP, data::TypedCapRights};
 
 pub fn get_typed_caps(fd: usize) -> Result<TypedCapRights> {
     let mut caps = TypedCapRights::default();
