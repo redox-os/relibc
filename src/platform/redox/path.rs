@@ -385,7 +385,7 @@ pub fn resolve_open_to_dir<'a>(
             )
         }
     };
-    let flags = syscall::O_DIRECTORY | redox_protocols::protocol::O_CLOEXEC;
+    let flags = O_DIRECTORY | O_CLOEXEC | O_STAT;
     let guard = match fd {
         Some(fd) => redox_rt::sys::openat_into_upper(fd, newpath.as_ref(), flags, 0),
         None => redox_rt::sys::open_into_upper(newpath.as_ref(), flags),

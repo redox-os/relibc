@@ -328,7 +328,7 @@ impl Pal for Sys {
             }
         }
 
-        let file = openat2(dirfd, path, flags, 0)?;
+        let file = openat2(dirfd, path, flags, fcntl::O_PATH | fcntl::O_CLOEXEC)?;
         libredox::fchmod(*file as usize, mode as u16)?;
         Ok(())
     }
@@ -352,7 +352,7 @@ impl Pal for Sys {
                 return Err(Errno(ENOENT));
             }
         }
-        let file = openat2(fildes, path, flags, 0)?;
+        let file = openat2(fildes, path, flags, fcntl::O_PATH | fcntl::O_CLOEXEC)?;
         libredox::fchown(*file as usize, owner as _, group as _)?;
         Ok(())
     }
