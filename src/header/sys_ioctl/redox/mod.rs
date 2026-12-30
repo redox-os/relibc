@@ -1,5 +1,5 @@
 use alloc::string::ToString;
-use core::{mem, ptr, slice};
+use core::{cmp, mem, mem::MaybeUninit, ptr, slice};
 use redox_protocols::protocol::{ProcCall, TtyCall};
 use syscall::{self, flag::CallFlags};
 
@@ -87,11 +87,14 @@ impl IoctlBuffer {
                 return Err(Errno(EINVAL));
             }
         };
-        if size == mem::size_of::<T>() {
-            let value = unsafe { ptr::read(ptr.cast::<T>()) };
-            Ok(value)
-        } else {
-            Err(Errno(EINVAL))
+        unsafe {
+            let mut value = MaybeUninit::<T>::zeroed();
+            ptr::copy(
+                ptr.cast::<u8>(),
+                value.as_mut_ptr().cast::<u8>(),
+                cmp::min(size, mem::size_of::<T>()),
+            );
+            Ok(value.assume_init())
         }
     }
 
@@ -99,12 +102,14 @@ impl IoctlBuffer {
         let (Self::Read(ptr, size) | Self::ReadWrite(ptr, size)) = *self else {
             return Err(Errno(EINVAL));
         };
-        if size == mem::size_of::<T>() {
-            unsafe { ptr::write(ptr.cast::<T>(), value) };
-            Ok(())
-        } else {
-            Err(Errno(EINVAL))
+        unsafe {
+            ptr::copy(
+                (&raw const value).cast::<u8>(),
+                ptr.cast::<u8>(),
+                cmp::min(size, mem::size_of::<T>()),
+            );
         }
+        Ok(())
     }
 }
 
