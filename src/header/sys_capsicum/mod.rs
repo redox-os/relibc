@@ -702,7 +702,10 @@ pub fn to_native(fd_type: FdType, c: &cap_rights_t) -> Result<CapRights, Errno> 
                 | CAP_RENAMEAT_SOURCE
                 | CAP_RENAMEAT_TARGET
                 | CAP_LINKAT_SOURCE
-                | CAP_LINKAT_TARGET)
+                | CAP_LINKAT_TARGET
+                | CAP_MKDIRAT
+                | CAP_MKFIFOAT
+                | CAP_SYMLINKAT)
                 & payload_mask
                 & !(CAP_LOOKUP & payload_mask);
 
@@ -792,7 +795,10 @@ pub fn from_native(typed: &TypedCapRights) -> Result<cap_rights_t, Errno> {
                 | StdFsRights::CAP_RENAMEAT_SOURCE.into_cap_rights()
                 | StdFsRights::CAP_RENAMEAT_TARGET.into_cap_rights()
                 | StdFsRights::CAP_LINKAT_SOURCE.into_cap_rights()
-                | StdFsRights::CAP_LINKAT_TARGET.into_cap_rights();
+                | StdFsRights::CAP_LINKAT_TARGET.into_cap_rights()
+                | StdFsRights::CAP_MKDIRAT.into_cap_rights()
+                | StdFsRights::CAP_MKFIFOAT.into_cap_rights()
+                | StdFsRights::CAP_SYMLINKAT.into_cap_rights();
 
             if native.intersects(lookup_dependent_rights) && !native.contains(CapRights::CAP_LOOKUP)
             {
