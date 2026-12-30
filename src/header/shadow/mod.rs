@@ -194,6 +194,9 @@ pub unsafe extern "C" fn getspnam(name: *const c_char) -> *mut spwd {
     let Ok(db) = File::open(SHADOW_FILE.into(), fcntl::O_RDONLY) else {
         return ptr::null_mut();
     };
+    if name.is_null() {
+        return ptr::null_mut();
+    }
     let c_name = unsafe { CStr::from_ptr(name) };
 
     for line in BufReader::new(db).lines() {
@@ -221,7 +224,11 @@ pub unsafe extern "C" fn getspnam_r(
     let Ok(db) = File::open(SHADOW_FILE.into(), fcntl::O_RDONLY) else {
         return ENOENT;
     };
-    let c_name = unsafe { CStr::from_ptr(name).to_str().unwrap_or("\0") };
+    let c_name = if name.is_null() {
+        "\0"
+    } else {
+        unsafe { CStr::from_ptr(name).to_str().unwrap_or("\0") }
+    };
 
     for line in BufReader::new(db).lines() {
         let Ok(line) = line else { continue };

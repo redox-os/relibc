@@ -436,6 +436,9 @@ pub unsafe extern "C" fn getnetbyaddr(net: u32, net_type: c_int) -> *mut netent 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/endnetent.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn getnetbyname(name: *const c_char) -> *mut netent {
+    if name.is_null() {
+        return core::ptr::null_mut();
+    }
     let name_bytes = unsafe { CStr::from_ptr(name) }.to_bytes_with_nul();
     match NET_STATE.lock().getnetbyname(name_bytes) {
         Some(n) => n,
@@ -455,6 +458,9 @@ pub unsafe extern "C" fn getnetent() -> *mut netent {
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/endprotoent.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn getprotobyname(name: *const c_char) -> *mut protoent {
+    if name.is_null() {
+        return core::ptr::null_mut();
+    }
     let name_bytes = unsafe { CStr::from_ptr(name) }.to_bytes_with_nul();
     match PROTO_STATE.lock().getprotobyname(name_bytes) {
         Some(p) => p,
@@ -489,6 +495,9 @@ pub unsafe extern "C" fn getprotoent() -> *mut protoent {
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/endservent.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn getservbyname(name: *const c_char, proto: *const c_char) -> *mut servent {
+    if name.is_null() {
+        return core::ptr::null_mut();
+    }
     let name_bytes = unsafe { CStr::from_ptr(name) }.to_bytes_with_nul();
     let proto_bytes =
         (!proto.is_null()).then(|| unsafe { CStr::from_ptr(proto) }.to_bytes_with_nul());

@@ -59,9 +59,12 @@ pub unsafe extern "C" fn posix_spawn(
             return errno::EINVAL;
         }
 
-        unsafe { NulTerminated::new(argv).unwrap() }
+        unsafe { NulTerminated::new(argv).expect("argv is not null") }
     };
     let envp = unsafe { NulTerminated::new(envp) };
+    if path.is_null() {
+        return errno::EINVAL;
+    }
     let program = unsafe { CStr::from_ptr(path) };
 
     match unsafe {
@@ -109,6 +112,9 @@ pub unsafe extern "C" fn posix_spawnp(
     argv: *const *mut c_char,
     envp: *const *mut c_char,
 ) -> c_int {
+    if file.is_null() {
+        return errno::EINVAL;
+    }
     let program = unsafe { CStr::from_ptr(file) };
     if program.contains(b'/') {
         return unsafe { posix_spawn(pid, file, file_actions, attrp, argv, envp) };
