@@ -211,3 +211,7 @@ pub mod wctype;
 // TODO: xti.h (deprecated)
 #[cfg(target_os = "redox")]
 pub mod redox_ring;
+#[cfg(target_os = "redox")]
+pub mod sys_caprights;
+#[cfg(target_os = "redox")]
+pub mod sys_capsicum;

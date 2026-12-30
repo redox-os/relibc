@@ -822,11 +822,14 @@ pub fn unlink<T: AsRef<str>>(path: T, flags: usize) -> Result<usize> {
         syscall::O_DIRECTORY | O_CLOEXEC,
         0,
     )?);
-    let reference_str = reference.as_ref();
+    unlinkat(root_fd.as_raw_fd(), reference, flags)
+}
+pub fn unlinkat<T: AsRef<str>>(fd: usize, path: T, flags: usize) -> Result<usize> {
+    let path = path.as_ref();
     unsafe {
-        root_fd.as_raw_fd().raw_call(
-            reference_str.as_ptr(),
-            reference_str.len(),
+        fd.raw_call(
+            path.as_ptr(),
+            path.len(),
             CallFlags::STD_FS | CallFlags::WRITE,
             &StdFsCallMeta::new(StdFsCallKind::Unlinkat, flags as u64, 0),
         )
@@ -878,13 +881,15 @@ pub fn fstat(fd: usize, stat: &mut syscall::Stat) -> Result<usize> {
     res
 }
 
-pub fn frenameat(
+pub fn renameat<T: AsRef<str>>(
     old_dir: usize,
-    old_path: &str,
+    old_path: T,
     new_dir: usize,
-    new_path: &str,
+    new_path: T,
     flags: u32,
 ) -> Result<()> {
+    let old_path = old_path.as_ref();
+    let new_path = new_path.as_ref();
     let mut payload = Vec::with_capacity(old_path.len() + 1 + new_path.len());
     payload.extend_from_slice(old_path.as_bytes());
     payload.push(b'\0');
@@ -893,16 +898,32 @@ pub fn frenameat(
     std_fs_call_wo(
         &[old_dir, new_dir][..],
         &payload,
-        &StdFsCallMeta::new(StdFsCallKind::Frenameat, u64::from(flags), 0),
+        &StdFsCallMeta::new(StdFsCallKind::Renameat, u64::from(flags), 0),
     )
     .map(|_| ())
 }
 
-pub fn flinkat(fd: usize, dirfd: usize, path: &str, flags: u32) -> Result<()> {
+pub fn linkat<T: AsRef<str>>(fd: usize, dirfd: usize, path: T, flags: u32) -> Result<()> {
     std_fs_call_wo(
         &[fd, dirfd][..],
-        path.as_bytes(),
-        &StdFsCallMeta::new(StdFsCallKind::Flinkat, u64::from(flags), 0),
+        path.as_ref().as_bytes(),
+        &StdFsCallMeta::new(StdFsCallKind::Linkat, u64::from(flags), 0),
+    )
+    .map(|_| ())
+}
+
+pub fn symlinkat<T: AsRef<str>>(fd: usize, target: T, linkpath: T) -> Result<()> {
+    let target = target.as_ref();
+    let linkpath = linkpath.as_ref();
+    let mut payload = Vec::with_capacity(target.len() + 1 + linkpath.len());
+    payload.extend_from_slice(target.as_bytes());
+    payload.push(b'\0');
+    payload.extend_from_slice(linkpath.as_bytes());
+
+    std_fs_call_wo(
+        fd,
+        &payload,
+        &StdFsCallMeta::new(StdFsCallKind::Symlinkat, 0, 0),
     )
     .map(|_| ())
 }
@@ -1073,6 +1094,87 @@ pub fn close_raw(fd: usize) -> Result<usize> {
     }
 
     res
+}
+
+pub fn close_fds(fds: &[usize]) -> Result<usize> {
+    if fds.is_empty() {
+        return Ok(0);
+    }
+
+    let _siglock = tmp_disable_signals();
+    let fd_guard = current_filetable().fd.lock();
+    let Some(ref sync_fd) = *fd_guard else {
+        return Err(Error::new(EBADF));
+    };
+
+    let valid_fds: Vec<usize> = {
+        let fdtbl_guard = current_filetable().inner.lock();
+        let mut seen = BTreeSet::new();
+        fds.iter()
+            .copied()
+            .filter(|&fd| fdtbl_guard.get_fd_flags(fd).is_ok() && seen.insert(fd))
+            .collect()
+    };
+
+    if valid_fds.is_empty() {
+        return Ok(0);
+    }
+
+    let payload = unsafe {
+        core::slice::from_raw_parts(
+            valid_fds.as_ptr().cast::<u8>(),
+            valid_fds.len() * core::mem::size_of::<usize>(),
+        )
+    };
+    let closed_count = sync_fd.call_wo(
+        payload,
+        syscall::CallFlags::empty(),
+        &[syscall::flag::FileTableVerb::Close as u64],
+    )?;
+
+    {
+        let mut fdtbl_guard = current_filetable().inner.lock();
+        for &fd in &valid_fds {
+            let _ = fdtbl_guard.remove(fd);
+        }
+    }
+
+    Ok(closed_count)
+}
+
+pub fn close_range(first: usize, last: usize, flags: u32) -> Result<usize> {
+    if first > last {
+        return Err(Error::new(EINVAL));
+    }
+
+    if flags != 0 {
+        let _siglock = tmp_disable_signals();
+        let mut fdtbl_guard = current_filetable().inner.lock();
+        let targets: Vec<usize> = fdtbl_guard
+            .iter()
+            .map(|(fd, _flags)| fd)
+            .filter(|&fd| (first..=last).contains(&fd))
+            .collect();
+
+        let count = targets.len();
+        for fd in targets {
+            let cur_flags = fdtbl_guard.get_fd_flags(fd)?;
+            fdtbl_guard.set_fd_flags(fd, cur_flags | O_CLOEXEC)?;
+        }
+        return Ok(count);
+    }
+
+    let targets: Vec<usize> = {
+        let _siglock = tmp_disable_signals();
+        let fdtbl_guard = current_filetable().inner.lock();
+        fdtbl_guard
+            .iter()
+            .map(|(fd, _flags)| fd)
+            .filter(|&fd| (first..=last).contains(&fd))
+            .collect()
+    };
+
+    close_fds(&targets)
 }
 
 pub struct FdTbl {

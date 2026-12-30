@@ -6,10 +6,10 @@ use core::{mem, ptr};
 
 use crate::{
     error::ResultExt,
-    header::{bits_safamily_t::sa_family_t, sys_uio::iovec},
+    header::{bits_safamily_t::sa_family_t, errno::EINVAL, sys_uio::iovec},
     out::Out,
     platform::{
-        PalSocket, Sys,
+        ERRNO, PalSocket, Sys,
         types::{c_char, c_int, c_long, c_uchar, c_uint, c_void, size_t, ssize_t},
     },
 };
@@ -252,6 +252,10 @@ pub unsafe extern "C" fn getpeername(
     address: *mut sockaddr,
     address_len: *mut socklen_t,
 ) -> c_int {
+    if address.is_null() || address_len.is_null() {
+        ERRNO.set(EINVAL);
+        return -1;
+    }
     let dst = unsafe {
         let len = address_len.read().try_into().expect("socklen_t is usize");
         Out::from_raw_parts(address.cast::<u8>(), len)
@@ -279,6 +283,10 @@ pub unsafe extern "C" fn getsockname(
     address: *mut sockaddr,
     address_len: *mut socklen_t,
 ) -> c_int {
+    if address.is_null() || address_len.is_null() {
+        ERRNO.set(EINVAL);
+        return -1;
+    }
     let dst = unsafe {
         let len = address_len.read().try_into().expect("socklen_t is usize");
         Out::from_raw_parts(address.cast::<u8>(), len)

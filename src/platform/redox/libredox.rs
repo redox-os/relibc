@@ -48,18 +48,15 @@ pub fn fchmod(fd: usize, new_mode: u16) -> Result<()> {
     Ok(())
 }
 pub fn fchown(fd: usize, new_uid: u32, new_gid: u32) -> Result<()> {
-    /* std_fs_call
-    Error::mux(std_fs_call_wo(
+    std_fs_call_wo(
         fd,
         &[],
         &StdFsCallMeta::new(
-            StdFsCallKind::Fchmod,
+            StdFsCallKind::Fchown,
             (new_uid as u64) | ((new_gid as u64) << 32),
             0,
         ),
-    ))
-    */
-    syscall::fchown(fd, new_uid, new_gid)?;
+    )?;
     Ok(())
 }
 pub fn getdents(fd: usize, buf: &mut [u8], opaque: u64) -> Result<usize> {
@@ -416,7 +413,6 @@ pub unsafe extern "C" fn redox_futimens_v1(fd: usize, times: *const timespec) ->
     let times = unsafe { times.cast::<[timespec; 2]>().as_ref() };
     Error::mux(futimens(fd, times).map(|()| 0))
 }
-/* TODO: Support unlinkat
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn redox_unlinkat_v0(
     fd: usize,
@@ -430,7 +426,6 @@ pub unsafe extern "C" fn redox_unlinkat_v0(
         &StdFsCallMeta::new(StdFsCallKind::Unlinkat, flags as u64, 0),
     ))
 }
-*/
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn redox_fpath_v1(fd: usize, dst_base: *mut u8, dst_len: usize) -> RawResult {
     Error::mux(syscall::fpath(fd, unsafe {
@@ -441,7 +436,15 @@ pub unsafe extern "C" fn redox_fpath_v1(fd: usize, dst_base: *mut u8, dst_len: u
 pub unsafe extern "C" fn redox_close_v1(fd: usize) -> RawResult {
     Error::mux(redox_rt::sys::close(fd))
 }
-
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn redox_close_fds_v0(fds: *const usize, len: usize) -> RawResult {
+    let fds_slice = unsafe { slice::from_raw_parts(fds, len) };
+    Error::mux(redox_rt::sys::close_fds(fds_slice))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn redox_close_range_v0(first: usize, last: usize, flags: u32) -> RawResult {
+    Error::mux(redox_rt::sys::close_range(first, last, flags))
+}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn redox_get_pid_v1() -> RawResult {
     redox_rt::sys::posix_getpid() as _
@@ -824,4 +827,27 @@ pub unsafe extern "C" fn redox_sched_get_affinity_v0(
     Error::mux(
         sched_get_affinity(thread, unsafe { slice::from_raw_parts_mut(cpuset, len) }).map(|()| 0),
     )
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn redox_get_cwdfd_v0() -> RawResult {
+    Error::mux(super::path::current_dir().map(|cwd| cwd.as_ref().unwrap().fd.as_raw_fd()))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn redox_cap_enter_v0() -> RawResult {
+    Error::mux(
+        super::caprights::cap_enter()
+            .map(|()| 0)
+            .map_err(Into::into),
+    )
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn redox_cap_getmode_v0() -> RawResult {
+    let mut mode: c_uint = 0;
+    let res = unsafe { super::caprights::cap_getmode(&mut mode) }
+        .map(|()| mode as usize)
+        .map_err(Into::into);
+    Error::mux(res)
 }

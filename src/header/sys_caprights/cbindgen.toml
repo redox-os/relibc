@@ -1,0 +1,7 @@
+sys_includes = ["stdint.h", "stdbool.h", "sys/types.h"]
+include_guard = "_SYS_CAPRIGHTS_H_"
+language = "C"
+
+[export]
+include = ["cap_rights_t"]
+item_types = ["constants", "enums", "structs", "unions", "typedefs", "functions"]

@@ -4,7 +4,10 @@
 #![feature(core_intrinsics, int_roundings, slice_ptr_get, sync_unsafe_cell)]
 #![forbid(unreachable_patterns)]
 
-use core::cell::UnsafeCell;
+use core::{
+    cell::UnsafeCell,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use generic_rt::GenericTcb;
 use redox_protocols::protocol::ProcMeta;
@@ -293,7 +296,17 @@ pub fn current_namespace_fd() -> syscall::Result<usize> {
         .ns_fd
         .as_ref()
         .map(|g| g.as_raw_fd())
-        .ok_or(syscall::Error::new(syscall::ENOENT))
+        .ok_or_else(|| {
+            syscall::Error::new(if CAP_MODE.load(Ordering::Acquire) {
+                syscall::EPERM
+            } else {
+                syscall::ENOENT
+            })
+        })
+}
+#[inline]
+pub fn clear_namespace_fd() {
+    DYNAMIC_PROC_INFO.lock().ns_fd.take();
 }
 struct ChildHookCommonArgs {
     new_thr_fd: FdGuard,
@@ -365,3 +378,4 @@ pub static FILETABLE: FdTbl = FdTbl::new();
 pub fn current_filetable() -> &'static FdTbl {
     &FILETABLE
 }
+pub static CAP_MODE: AtomicBool = AtomicBool::new(false);
