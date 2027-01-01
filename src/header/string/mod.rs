@@ -5,11 +5,11 @@
 use core::{iter::once, mem, ptr, slice};
 
 use crate::{
-    c_str::{self, CStr},
+    c_str::{self, CStr, Locale},
     casting::{CCharToU8, U8PtrToCCharPtr},
     header::{
         errno::{ENOMEM, ERANGE, STR_ERROR, STRERROR_MAX},
-        signal,
+        locale, signal,
     },
     iter::{NulTerminated, NulTerminatedInclusive, SrcDstPtrIter},
     platform::{
@@ -260,11 +260,17 @@ pub unsafe extern "C" fn stpncpy(
     s1
 }
 
-/// Non-POSIX, see <https://www.man7.org/linux/man-pages/man3/strstr.3.html>.
+/// Non-POSIX, see <https://www.man7.org/linux/man-pages/man3/strcasestr.3.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strcasestr(haystack: *const c_char, needle: *const c_char) -> *mut c_char {
-    unsafe { inner_strstr(haystack, needle, !32) }
+    let (haystack, needle) = unsafe { (CStr::from_ptr(haystack), CStr::from_ptr(needle)) };
+    let loc = locale::current_locale();
+    haystack
+        .find_substr_with(needle, |a, b| loc.to_lower(a) == loc.to_lower(b))
+        .map_or(ptr::null_mut(), |s| s.as_ptr().cast_mut())
 }
+
+// TODO: useful extension not portable: strcasestr_l
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strcat.html>.
 #[unsafe(no_mangle)]
@@ -294,7 +300,7 @@ pub unsafe extern "C" fn strchr(s: *const c_char, c: c_int) -> *mut c_char {
     ptr.cast_mut()
 }
 
-/// Non-POSIX, see <https://man7.org/linux/man-pages/man3/strchr.3.html>.
+/// Non-POSIX, see <https://man7.org/linux/man-pages/man3/strchrnul.3.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strchrnul(s: *const c_char, c: c_int) -> *mut c_char {
     let mut s = s.cast_mut();
@@ -595,12 +601,9 @@ pub unsafe extern "C" fn strnlen_s(s: *const c_char, size: size_t) -> size_t {
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strpbrk.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strpbrk(s1: *const c_char, s2: *const c_char) -> *mut c_char {
-    let p = unsafe { s1.add(strcspn(s1, s2)) };
-    if unsafe { *p } != 0 {
-        p.cast_mut()
-    } else {
-        ptr::null_mut()
-    }
+    let (s1, s2) = unsafe { (CStr::from_ptr(s1), CStr::from_ptr(s2)) };
+    s1.find_any(s2)
+        .map_or(ptr::null_mut(), |s| s.as_ptr().cast_mut())
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strrchr.html>.
@@ -643,34 +646,35 @@ pub unsafe extern "C" fn strspn(s1: *const c_char, s2: *const c_char) -> size_t 
     s1.span(s2, false)
 }
 
-unsafe fn inner_strstr(
-    mut haystack: *const c_char,
-    needle: *const c_char,
-    mask: c_char,
-) -> *mut c_char {
-    while unsafe { *haystack } != 0 {
-        let mut i = 0;
+/// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strstr.html>.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn strstr(mut s1: *const c_char, s2: *const c_char) -> *mut c_char {
+    let first = c_int::from(unsafe { *s2 });
+    if first == 0 {
+        return s1.cast_mut();
+    }
+
+    while {
+        s1 = unsafe { strchr(s1, first) };
+        !s1.is_null()
+    } {
+        let mut i = 1;
         loop {
-            if unsafe { *needle.offset(i) } == 0 {
+            let n = unsafe { *s2.add(i) };
+            if n == 0 {
                 // We reached the end of the needle, everything matches this far
-                return haystack.cast_mut();
+                return s1.cast_mut();
             }
-            if unsafe { *haystack.offset(i) } & mask != unsafe { *needle.offset(i) } & mask {
+            if unsafe { *s1.add(i) } != n {
                 break;
             }
 
             i += 1;
         }
 
-        haystack = unsafe { haystack.add(1) };
+        s1 = unsafe { s1.add(1) };
     }
     ptr::null_mut()
-}
-
-/// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strstr.html>.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn strstr(haystack: *const c_char, needle: *const c_char) -> *mut c_char {
-    unsafe { inner_strstr(haystack, needle, !0) }
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strtok.html>.
