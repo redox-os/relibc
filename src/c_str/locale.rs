@@ -1,3 +1,4 @@
+use crate::c_str::Kind;
 use core::ffi::c_char;
 
 /// Trait to implement locales across the crate
@@ -77,5 +78,27 @@ pub trait Locale {
     }
     fn int_n_sign_posn(&self) -> c_char {
         c_char::MAX
+    }
+
+    /// See [`crate::header::ctype::tolower`].
+    fn to_lower(&self, c: u8) -> u8 {
+        c.to_ascii_lowercase()
+    }
+    /// See [`crate::header::wctype::towlower`].
+    fn to_wlower(&self, c: u32) -> u32 {
+        crate::header::wctype::towlower(c)
+    }
+    fn ignore_case_eq<K>(&self, c: K::Char, e: u8) -> bool
+    where
+        K: Kind,
+    {
+        if K::IS_THIN_NOT_WIDE {
+            let Ok(c) = u8::try_from(c.into()) else {
+                return false;
+            };
+            self.to_lower(c) == self.to_lower(e)
+        } else {
+            self.to_wlower(c.into()) == self.to_wlower(u32::from(e))
+        }
     }
 }

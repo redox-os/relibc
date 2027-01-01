@@ -2,14 +2,18 @@
 //!
 //! See <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/wchar.h.html>.
 
-use core::{char, ffi::VaList as va_list, mem, ptr, slice};
+use core::{
+    char,
+    ffi::{VaList as va_list, c_float},
+    mem, ptr, slice,
+};
 
 use crate::{
-    c_str::{WStr, Wide},
+    c_str::{self, WStr, Wide},
     header::{
-        ctype::isspace,
         errno::{EILSEQ, EINVAL, ENOMEM, ERANGE},
         limits::MB_LEN_MAX,
+        locale::{self, LocaleData},
         stdio::*,
         stdlib::{MB_CUR_MAX, malloc},
         string,
@@ -18,6 +22,7 @@ use crate::{
         wctype::towlower,
     },
     iter::{NulTerminated, NulTerminatedInclusive},
+    out::Out,
     platform::{
         self, ERRNO,
         types::{
@@ -782,45 +787,21 @@ pub unsafe extern "C" fn wcsstr(ws1: *const wchar_t, ws2: *const wchar_t) -> *mu
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcstod.html>.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn wcstod(mut ptr: *const wchar_t, end: *mut *mut wchar_t) -> c_double {
-    const RADIX: u32 = 10;
-
-    skipws!(ptr);
-    let negative = unsafe { *ptr } == '-' as wchar_t;
-    if negative {
-        ptr = unsafe { ptr.add(1) };
-    }
-
-    let mut result: c_double = 0.0;
-    while let Some(digit) = char::from_u32(unsafe { *ptr } as _).and_then(|c| c.to_digit(RADIX)) {
-        result *= 10.0;
-        if negative {
-            result -= c_double::from(digit);
-        } else {
-            result += c_double::from(digit);
-        }
-        ptr = unsafe { ptr.add(1) };
-    }
-    if unsafe { *ptr } == '.' as wchar_t {
-        ptr = unsafe { ptr.add(1) };
-
-        let mut scale = 1.0;
-        while let Some(digit) = char::from_u32(unsafe { *ptr } as _).and_then(|c| c.to_digit(RADIX))
-        {
-            scale /= 10.0;
-            if negative {
-                result -= c_double::from(digit) * scale;
-            } else {
-                result += c_double::from(digit) * scale;
-            }
-            ptr = unsafe { ptr.add(1) };
-        }
-    }
-    if !end.is_null() {
-        unsafe { *end = ptr.cast_mut() };
-    }
-    result
+pub unsafe extern "C" fn wcstof(ptr: *const wchar_t, end: *mut *mut wchar_t) -> c_float {
+    let s = unsafe { WStr::from_ptr(ptr) };
+    let end = unsafe { Out::nullable(end) };
+    c_str::strto_float::<c_float, c_str::Wide, LocaleData>(s, end, locale::current_locale())
 }
+
+/// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcstod.html>.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wcstod(ptr: *const wchar_t, end: *mut *mut wchar_t) -> c_double {
+    let s = unsafe { WStr::from_ptr(ptr) };
+    let end = unsafe { Out::nullable(end) };
+    c_str::strto_float::<c_double, c_str::Wide, LocaleData>(s, end, locale::current_locale())
+}
+
+// TODO: wcstold(), when long double is available
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcstok.html>.
 #[unsafe(no_mangle)]

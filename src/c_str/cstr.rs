@@ -33,6 +33,7 @@ pub trait Kind: private::Sealed + Copy + 'static {
 
     fn chars_from_bytes(b: &[u8]) -> Option<&[Self::Char]>;
     fn chars_to_bytes(c: &[Self::Char]) -> Option<&[u8]>;
+    fn is_space(c: Self::Char) -> bool;
 
     unsafe fn strlen(s: *const Self::C) -> usize;
     unsafe fn strchr(s: *const Self::C, c: Self::C) -> *const Self::C;
@@ -74,6 +75,9 @@ impl Kind for Thin {
     fn chars_to_bytes(c: &[Self::Char]) -> Option<&[u8]> {
         Some(c)
     }
+    fn is_space(c: Self::Char) -> bool {
+        crate::header::ctype::isspace(c.into()) != 0
+    }
 }
 impl Kind for Wide {
     type C = wchar_t;
@@ -112,6 +116,9 @@ impl Kind for Wide {
     }
     fn chars_to_bytes(_: &[Self::Char]) -> Option<&[u8]> {
         None
+    }
+    fn is_space(c: Self::Char) -> bool {
+        crate::header::wctype::iswspace(c) != 0
     }
 }
 
@@ -273,6 +280,14 @@ impl<'a, T: Kind> NulStr<'a, T> {
 
         Ok(unsafe { Self::from_chars_with_nul_unchecked(chars) })
     }
+    pub fn trim_start_whitespace(mut self) -> Self {
+        while let Some((c, next)) = self.split_first()
+            && T::is_space(c)
+        {
+            self = next;
+        }
+        self
+    }
     /// Scan the string to get its length.
     #[doc(alias = "strlen")]
     #[doc(alias = "wcslen")]
@@ -299,17 +314,9 @@ impl<'a, T: Kind> NulStr<'a, T> {
         (until, then)
     }
     /// If the string starts with `prefix`, return `Some(next)`.
-    #[inline]
-    pub fn strip_prefix(self, prefix: &[T::Char]) -> Option<Self> {
-        self.strip_prefix_full(prefix).map(|(_, n)| n)
-    }
-
-    /// If the string starts with `prefix`, return `Some((prefix_slice, next))`, otherwise return
-    /// `None`.
-    ///
     /// It's a logic error for the prefix to contain NUL bytes.
     #[inline]
-    pub fn strip_prefix_full(self, prefix: &[T::Char]) -> Option<(&'a [T::Char], Self)> {
+    pub fn strip_prefix(self, prefix: &[T::Char]) -> Option<Self> {
         assert!(!prefix.contains(&T::NUL));
 
         // SAFETY:
@@ -322,26 +329,35 @@ impl<'a, T: Kind> NulStr<'a, T> {
         }
         // SAFETY: We already know `prefix.len()` bytes of `self` equal `prefix`, so obviously we
         // can advance by at least that. It's required that the prefix does not contain any NUL bytes, for this to be valid.
-        Some(unsafe { self.advance_unchecked(prefix.len()) })
+        Some(unsafe { self.advance_unchecked(prefix.len()).1 })
     }
 
-    /// If the string starts with `prefix`, ignoring case, return `Some(next)`.
+    /// Strip ASCII-based string bytes
     #[inline]
-    pub fn strip_case_insensitive_prefix(self, prefix: &[T::Char]) -> Option<Self> {
-        assert!(!prefix.contains(&T::NUL));
-
-        // SAFETY:
-        // - strncasecmp can never read `prefix` out-of-bounds as it's already limited by its length
-        // - strncasecmp will never read `self` out-of-bounds as it respects the NUL terminator
-        if unsafe { T::strncasecmp(self.as_ptr(), prefix.as_ptr().cast::<T::C>(), prefix.len()) }
-            != core::cmp::Ordering::Equal
-        {
-            return None;
+    pub fn strip_ascii_prefix(self, prefix: &[u8]) -> Option<Self> {
+        if let Some(chars) = T::chars_from_bytes(prefix) {
+            self.strip_prefix(chars)
+        } else {
+            self.strip_ascii_prefix_with(prefix, |a, b| a == b.into())
         }
-        // SAFETY: We already know `prefix.len()` bytes of `self` equal `prefix`, so obviously we
-        // can advance by at least that. It's required that the prefix does not contain any NUL bytes, for this to be valid.
-        let (_, output) = unsafe { self.advance_unchecked(prefix.len()) };
-        Some(output)
+    }
+
+    /// Strip ASCII-based string bytes with specified comparer
+    #[inline]
+    pub fn strip_ascii_prefix_with(
+        self,
+        prefix: &[u8],
+        mut eq: impl FnMut(T::Char, u8) -> bool,
+    ) -> Option<Self> {
+        let mut s = self;
+        for &expected in prefix {
+            let (c, rest) = s.split_first()?;
+            if !eq(c, expected) {
+                return None;
+            }
+            s = rest;
+        }
+        Some(s)
     }
 
     /// Casts a slice of strings to raw pointers, valid because of memory layout compatibility.
@@ -420,26 +436,6 @@ impl<'a> CStr<'a> {
     #[inline]
     pub fn from_bytes_until_nul(bytes: &'a [u8]) -> Result<Self, FromCharsUntilNulError> {
         Self::from_chars_until_nul(bytes)
-    }
-
-    pub fn trim_start_whitespace(mut self) -> Self {
-        while let Some((c, next)) = self.split_first()
-            && crate::header::ctype::isspace(c.into()) != 0
-        {
-            self = next;
-        }
-        self
-    }
-}
-
-impl<'a> WStr<'a> {
-    pub fn trim_start_whitespace(mut self) -> Self {
-        while let Some((c, next)) = self.split_first()
-            && crate::header::wctype::iswspace(c) != 0
-        {
-            self = next;
-        }
-        self
     }
 }
 
