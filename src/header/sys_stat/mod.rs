@@ -125,7 +125,7 @@ pub struct stat {
     #[cfg(not(all(target_os = "linux", target_arch = "aarch64")))]
     pub _pad: [c_char; 24],
     #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-    pub _pad2: [u32; 2],
+    pub _pad2: [c_int; 2],
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/chmod.html>.
