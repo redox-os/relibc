@@ -4,9 +4,8 @@
 
 use core::{iter::once, mem, ptr, slice};
 
-use cbitset::BitSet256;
-
 use crate::{
+    c_str::{self, CStr},
     casting::{CCharToU8, U8PtrToCCharPtr},
     header::{
         errno::{ENOMEM, ERANGE, STR_ERROR, STRERROR_MAX},
@@ -371,37 +370,11 @@ pub unsafe extern "C" fn strcpy(dst: *mut c_char, src: *const c_char) -> *mut c_
     dst
 }
 
-pub unsafe fn inner_strspn(s1: *const c_char, s2: *const c_char, cmp: bool) -> size_t {
-    let mut s1 = s1.cast::<u8>();
-    let mut s2 = s2.cast::<u8>();
-
-    // The below logic is effectively ripped from the musl implementation. It
-    // works by placing each byte as it's own bit in an array of numbers. Each
-    // number can hold up to 8 * mem::size_of::<usize>() bits. We need 256 bits
-    // in total, to fit one byte.
-
-    let mut set = BitSet256::new();
-
-    while unsafe { *s2 } != 0 {
-        set.insert(unsafe { *s2 } as usize);
-        s2 = unsafe { s2.add(1) };
-    }
-
-    let mut i = 0;
-    while unsafe { *s1 } != 0 {
-        if set.contains(unsafe { *s1 } as usize) != cmp {
-            break;
-        }
-        i += 1;
-        s1 = unsafe { s1.add(1) };
-    }
-    i
-}
-
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strcspn.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strcspn(s1: *const c_char, s2: *const c_char) -> size_t {
-    unsafe { inner_strspn(s1, s2, false) }
+    let (s1, s2) = unsafe { (CStr::from_ptr(s1), CStr::from_ptr(s2)) };
+    s1.span(s2, true)
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strdup.html>.
@@ -666,7 +639,8 @@ pub unsafe extern "C" fn strsignal(signum: c_int) -> *mut c_char {
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strspn.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strspn(s1: *const c_char, s2: *const c_char) -> size_t {
-    unsafe { inner_strspn(s1, s2, true) }
+    let (s1, s2) = unsafe { (CStr::from_ptr(s1), CStr::from_ptr(s2)) };
+    s1.span(s2, false)
 }
 
 unsafe fn inner_strstr(
@@ -713,34 +687,7 @@ pub unsafe extern "C" fn strtok_r(
     delimiter: *const c_char,
     lasts: *mut *mut c_char,
 ) -> *mut c_char {
-    // musl returns null if both s and lasts are null, it sets s to lasts otherwise
-    let mut haystack = s;
-    if haystack.is_null() {
-        if (unsafe { *lasts }).is_null() {
-            return ptr::null_mut();
-        }
-        haystack = unsafe { *lasts };
-    }
-
-    // Skip past any extra delimiter left over from previous call
-    haystack = unsafe { haystack.add(strspn(haystack, delimiter)) };
-    if unsafe { *haystack } == 0 {
-        unsafe { *lasts = haystack };
-        return ptr::null_mut();
-    }
-
-    // Build token by injecting null byte into delimiter
-    let token = haystack;
-    haystack = unsafe { strpbrk(token, delimiter) };
-    if !haystack.is_null() {
-        unsafe { haystack.write(0) };
-        haystack = unsafe { haystack.add(1) };
-        unsafe { *lasts = haystack };
-    } else {
-        unsafe { *lasts = token.add(strlen(token)) };
-    }
-
-    token
+    unsafe { c_str::strto_token::<c_str::Thin>(s, CStr::from_ptr(delimiter), &mut *lasts) }
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strxfrm_l.html>.

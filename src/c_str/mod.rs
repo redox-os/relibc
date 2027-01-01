@@ -4,6 +4,8 @@
 mod cstr;
 mod locale;
 mod strtof;
+mod strtok;
 pub use cstr::*;
 pub use locale::*;
 pub use strtof::*;
+pub use strtok::*;

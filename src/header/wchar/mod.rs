@@ -561,19 +561,11 @@ pub unsafe extern "C" fn wcscpy(ws1: *mut wchar_t, ws2: *const wchar_t) -> *mut 
     }
 }
 
-unsafe fn inner_wcsspn(mut wcs: *const wchar_t, set: *const wchar_t, reject: bool) -> size_t {
-    let mut count = 0;
-    while unsafe { *wcs } != 0 && unsafe { wcschr(set, *wcs).is_null() } == reject {
-        wcs = unsafe { wcs.add(1) };
-        count += 1;
-    }
-    count
-}
-
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcscspn.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wcscspn(wcs: *const wchar_t, set: *const wchar_t) -> size_t {
-    unsafe { inner_wcsspn(wcs, set, true) }
+    let (wcs, set) = unsafe { (WStr::from_ptr(wcs), WStr::from_ptr(set)) };
+    wcs.span(set, true)
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcsftime.html>.
@@ -753,7 +745,8 @@ pub unsafe extern "C" fn wcsrchr(ws1: *const wchar_t, wc: wchar_t) -> *mut wchar
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcsspn.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wcsspn(wcs: *const wchar_t, set: *const wchar_t) -> size_t {
-    unsafe { inner_wcsspn(wcs, set, false) }
+    let (wcs, set) = unsafe { (WStr::from_ptr(wcs), WStr::from_ptr(set)) };
+    wcs.span(set, false)
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcsstr.html>.
@@ -806,37 +799,11 @@ pub unsafe extern "C" fn wcstod(ptr: *const wchar_t, end: *mut *mut wchar_t) -> 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcstok.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wcstok(
-    mut wcs: *mut wchar_t,
+    wcs: *mut wchar_t,
     delim: *const wchar_t,
     state: *mut *mut wchar_t,
 ) -> *mut wchar_t {
-    // Choose starting position
-    if wcs.is_null() {
-        if (unsafe { *state }).is_null() {
-            // There was no next token
-            return ptr::null_mut();
-        }
-        wcs = unsafe { *state };
-    }
-
-    // Advance past any delimiters
-    wcs = unsafe { wcs.add(wcsspn(wcs, delim)) };
-
-    // Check end
-    if unsafe { *wcs } == 0 {
-        unsafe { *state = ptr::null_mut() };
-        return ptr::null_mut();
-    }
-
-    // Advance *to* any delimiters
-    let end = unsafe { wcspbrk(wcs, delim) };
-    if end.is_null() {
-        unsafe { *state = ptr::null_mut() };
-    } else {
-        unsafe { *end = 0 };
-        unsafe { *state = end.add(1) };
-    }
-    wcs
+    unsafe { c_str::strto_token::<c_str::Wide>(wcs, WStr::from_ptr(delim), &mut *state) }
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcstol.html>.

@@ -360,6 +360,74 @@ impl<'a, T: Kind> NulStr<'a, T> {
         Some(s)
     }
 
+    #[inline]
+    #[doc(alias = "strspn")]
+    #[doc(alias = "strcspn")]
+    #[doc(alias = "wcsspn")]
+    #[doc(alias = "wcscspn")]
+    pub fn span(self, set: Self, complement: bool) -> usize {
+        let Some((first, rest)) = set.split_first() else {
+            return if complement { self.len() } else { 0 };
+        };
+
+        if rest.is_empty() {
+            let mut cur = self;
+            let mut count = 0;
+            while let Some((c, next)) = cur.split_first()
+                && (c == first) != complement
+            {
+                count += 1;
+                cur = next;
+            }
+            return count;
+        }
+
+        // The below logic is effectively ripped from the musl implementation. It
+        // works by placing each byte as it's own bit in an array of numbers. Each
+        // number can hold up to 8 * mem::size_of::<usize>() bits. We need 256 bits
+        // in total, to fit one byte.
+        let mut bitset = cbitset::BitSet256::new();
+
+        let mut has_wide = false;
+        let mut s = set;
+        while let Some((c, next)) = s.split_first() {
+            let v: u32 = c.into();
+            if T::IS_THIN_NOT_WIDE || v < 256 {
+                bitset.insert(v as usize);
+            } else {
+                has_wide = true;
+            }
+            s = next;
+        }
+
+        let mut cur = self;
+        let mut count = 0;
+        while let Some((c, next)) = cur.split_first() {
+            let v: u32 = c.into();
+            let in_set = if T::IS_THIN_NOT_WIDE || v < 256 {
+                bitset.contains(v as usize)
+            } else {
+                has_wide && set.contains(c)
+            };
+            if in_set == complement {
+                break;
+            }
+            count += 1;
+            cur = next;
+        }
+        count
+    }
+
+    #[inline]
+    #[doc(alias = "strpbrk")]
+    #[doc(alias = "wcspbrk")]
+    pub fn find_any(self, set: Self) -> Option<Self> {
+        let n = self.span(set, true);
+        // SAFETY: `span` never advances past NUL.
+        let rest = unsafe { self.advance_unchecked(n).1 };
+        (!rest.is_empty()).then_some(rest)
+    }
+
     /// Casts a slice of strings to raw pointers, valid because of memory layout compatibility.
     #[inline]
     pub fn strs_to_raw(slice: &[Self]) -> &[*const c_char] {
