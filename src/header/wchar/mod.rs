@@ -556,8 +556,18 @@ pub unsafe extern "C" fn wcscmp(ws1: *const wchar_t, ws2: *const wchar_t) -> c_i
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcscoll.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wcscoll(ws1: *const wchar_t, ws2: *const wchar_t) -> c_int {
-    //TODO: locale comparison
-    unsafe { wcscmp(ws1, ws2) }
+    unsafe { wcscoll_l(ws1, ws2, core::ptr::null_mut()) }
+}
+/// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcscoll.html>.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wcscoll_l(
+    ws1: *const wchar_t,
+    ws2: *const wchar_t,
+    loc: locale_t,
+) -> c_int {
+    let (ws1, ws2) = unsafe { (WStr::from_ptr(ws1), WStr::from_ptr(ws2)) };
+    let loc = locale::resolve_locale(loc);
+    c_str::ord_to_c_int(loc.wcscoll(ws1.to_chars(), ws2.to_chars()))
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcscpy.html>.
@@ -928,10 +938,25 @@ pub unsafe extern "C" fn wcswidth(pwcs: *const wchar_t, n: size_t) -> c_int {
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcsxfrm.html>.
 #[unsafe(no_mangle)]
-#[expect(unused_variables, reason = "function not yet implemented")]
-pub extern "C" fn wcsxfrm(ws1: *mut wchar_t, ws2: *const wchar_t, n: size_t) -> size_t {
-    todo_skip!(0, "wcsxfrm is not implemented");
-    0
+pub unsafe extern "C" fn wcsxfrm(ws1: *mut wchar_t, ws2: *const wchar_t, n: size_t) -> size_t {
+    unsafe { wcsxfrm_l(ws1, ws2, n, core::ptr::null_mut()) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wcsxfrm_l(
+    ws1: *mut wchar_t,
+    ws2: *const wchar_t,
+    n: size_t,
+    loc: locale_t,
+) -> size_t {
+    let loc = locale::resolve_locale(loc);
+    let src = unsafe { WStr::from_ptr(ws2) }.to_chars();
+    let dst = if n == 0 || ws1.is_null() {
+        &mut []
+    } else {
+        unsafe { core::slice::from_raw_parts_mut(ws1.cast::<u32>(), n) }
+    };
+    loc.wcsxfrm(dst, src)
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wctob.html>.

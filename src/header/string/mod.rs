@@ -19,7 +19,7 @@ use crate::{
     raw_cell::RawCell,
 };
 
-use super::{bits_locale_t::locale_t, locale::THREAD_LOCALE};
+use super::bits_locale_t::locale_t;
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/memccpy.html>.
 ///
@@ -343,10 +343,11 @@ pub unsafe extern "C" fn strcmp(s1: *const c_char, s2: *const c_char) -> c_int {
 pub unsafe extern "C" fn strcoll_l(
     s1: *const c_char,
     s2: *const c_char,
-    _locale: locale_t,
+    locale: locale_t,
 ) -> c_int {
-    // relibc has no locale stuff (yet)
-    unsafe { strcmp(s1, s2) }
+    let (s1, s2) = unsafe { (CStr::from_ptr(s1), CStr::from_ptr(s2)) };
+    let loc = locale::resolve_locale(locale);
+    c_str::ord_to_c_int(loc.strcoll(s1.to_bytes(), s2.to_bytes()))
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strcoll.html>.
@@ -361,7 +362,7 @@ pub unsafe extern "C" fn strcoll_l(
 /// to the current locale.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strcoll(s1: *const c_char, s2: *const c_char) -> c_int {
-    unsafe { strcoll_l(s1, s2, THREAD_LOCALE as locale_t) }
+    unsafe { strcoll_l(s1, s2, core::ptr::null_mut()) }
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strcpy.html>.
@@ -412,7 +413,7 @@ pub unsafe extern "C" fn strerror_l(errnum: c_int, _loc: locale_t) -> *mut c_cha
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strerror.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strerror(errnum: c_int) -> *mut c_char {
-    unsafe { strerror_l(errnum, THREAD_LOCALE as locale_t) }
+    unsafe { strerror_l(errnum, core::ptr::null_mut()) }
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strerror_r.html>.
@@ -700,18 +701,20 @@ pub unsafe extern "C" fn strxfrm_l(
     s1: *mut c_char,
     s2: *const c_char,
     n: size_t,
-    _loc: locale_t,
+    loc: locale_t,
 ) -> size_t {
-    // relibc has no locale stuff (yet)
-    let len = unsafe { strlen(s2) };
-    if len < n {
-        unsafe { strcpy(s1, s2) };
-    }
-    len
+    let loc = locale::resolve_locale(loc);
+    let src = unsafe { CStr::from_ptr(s2) }.to_bytes();
+    let dst = if n == 0 || s1.is_null() {
+        &mut []
+    } else {
+        unsafe { slice::from_raw_parts_mut(s1.cast::<u8>(), n) }
+    };
+    loc.strxfrm(dst, src)
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strxfrm.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strxfrm(s1: *mut c_char, s2: *const c_char, n: size_t) -> size_t {
-    unsafe { strxfrm_l(s1, s2, n, THREAD_LOCALE as locale_t) }
+    unsafe { strxfrm_l(s1, s2, n, core::ptr::null_mut()) }
 }
