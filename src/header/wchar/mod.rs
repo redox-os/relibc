@@ -2,22 +2,27 @@
 //!
 //! See <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/wchar.h.html>.
 
-use core::{char, ffi::VaList as va_list, mem, ptr, slice};
+use core::{
+    char,
+    ffi::{VaList as va_list, c_float},
+    mem, ptr,
+};
 
 use crate::{
-    c_str::{WStr, Wide},
+    c_str::{self, Locale, WStr, Wide},
     header::{
-        ctype::isspace,
+        bits_locale_t::locale_t,
         errno::{EILSEQ, EINVAL, ENOMEM, ERANGE},
         limits::MB_LEN_MAX,
+        locale::{self, LocaleData},
         stdio::*,
         stdlib::{MB_CUR_MAX, malloc},
         string,
         time::tm,
         wchar::reader::Reader,
-        wctype::towlower,
     },
     iter::{NulTerminated, NulTerminatedInclusive},
+    out::Out,
     platform::{
         self, ERRNO,
         types::{
@@ -529,6 +534,19 @@ pub unsafe extern "C" fn wcschr(ws: *const wchar_t, wc: wchar_t) -> *mut wchar_t
     ptr.cast_mut()
 }
 
+/// Not POSIX, see <https://man7.org/linux/man-pages/man3/undocumented.3.html>.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wcschrnul(ws: *const wchar_t, wc: wchar_t) -> *mut wchar_t {
+    let mut s = ws.cast_mut();
+    loop {
+        let cur = unsafe { *s };
+        if cur == wc || cur == 0 {
+            return s;
+        }
+        s = unsafe { s.add(1) };
+    }
+}
+
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcscmp.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wcscmp(ws1: *const wchar_t, ws2: *const wchar_t) -> c_int {
@@ -538,8 +556,18 @@ pub unsafe extern "C" fn wcscmp(ws1: *const wchar_t, ws2: *const wchar_t) -> c_i
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcscoll.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wcscoll(ws1: *const wchar_t, ws2: *const wchar_t) -> c_int {
-    //TODO: locale comparison
-    unsafe { wcscmp(ws1, ws2) }
+    unsafe { wcscoll_l(ws1, ws2, core::ptr::null_mut()) }
+}
+/// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcscoll.html>.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wcscoll_l(
+    ws1: *const wchar_t,
+    ws2: *const wchar_t,
+    loc: locale_t,
+) -> c_int {
+    let (ws1, ws2) = unsafe { (WStr::from_ptr(ws1), WStr::from_ptr(ws2)) };
+    let loc = locale::resolve_locale(loc);
+    c_str::ord_to_c_int(loc.wcscoll(ws1.to_chars(), ws2.to_chars()))
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcscpy.html>.
@@ -556,19 +584,11 @@ pub unsafe extern "C" fn wcscpy(ws1: *mut wchar_t, ws2: *const wchar_t) -> *mut 
     }
 }
 
-unsafe fn inner_wcsspn(mut wcs: *const wchar_t, set: *const wchar_t, reject: bool) -> size_t {
-    let mut count = 0;
-    while unsafe { *wcs } != 0 && unsafe { wcschr(set, *wcs).is_null() } == reject {
-        wcs = unsafe { wcs.add(1) };
-        count += 1;
-    }
-    count
-}
-
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcscspn.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wcscspn(wcs: *const wchar_t, set: *const wchar_t) -> size_t {
-    unsafe { inner_wcsspn(wcs, set, true) }
+    let (wcs, set) = unsafe { (WStr::from_ptr(wcs), WStr::from_ptr(set)) };
+    wcs.span(set, true)
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcsftime.html>.
@@ -718,15 +738,13 @@ pub unsafe extern "C" fn wcsnrtombs(
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcspbrk.html>.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn wcspbrk(mut wcs: *const wchar_t, set: *const wchar_t) -> *mut wchar_t {
-    wcs = unsafe { wcs.add(wcscspn(wcs, set)) };
-    if unsafe { *wcs } == 0 {
-        ptr::null_mut()
-    } else {
+pub unsafe extern "C" fn wcspbrk(wcs: *const wchar_t, set: *const wchar_t) -> *mut wchar_t {
+    let (wcs, set) = unsafe { (WStr::from_ptr(wcs), WStr::from_ptr(set)) };
+    wcs.find_any(set).map_or(ptr::null_mut(), |s| {
         // Once again, C wants us to transmute a const pointer to a
         // mutable one...
-        wcs.cast_mut()
-    }
+        s.as_ptr().cast_mut()
+    })
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcsrchr.html>.
@@ -748,114 +766,66 @@ pub unsafe extern "C" fn wcsrchr(ws1: *const wchar_t, wc: wchar_t) -> *mut wchar
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcsspn.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wcsspn(wcs: *const wchar_t, set: *const wchar_t) -> size_t {
-    unsafe { inner_wcsspn(wcs, set, false) }
+    let (wcs, set) = unsafe { (WStr::from_ptr(wcs), WStr::from_ptr(set)) };
+    wcs.span(set, false)
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcsstr.html>.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn wcsstr(ws1: *const wchar_t, ws2: *const wchar_t) -> *mut wchar_t {
-    // Get length of ws2, not including null terminator
-    let ws2_len = unsafe { wcslen(ws2) };
-
-    // The standard says that we must return ws1 if ws2 has length 0
-    if ws2_len == 0 {
-        ws1.cast_mut()
-    } else {
-        let ws1_len = unsafe { wcslen(ws1) };
-
-        // Construct slices without null terminator
-        let ws1_slice = unsafe { slice::from_raw_parts(ws1, ws1_len) };
-        let ws2_slice = unsafe { slice::from_raw_parts(ws2, ws2_len) };
-
-        /* Sliding ws2-sized window iterator on ws1. The iterator
-         * returns None if ws2 is longer than ws1. */
-        let mut ws1_windows = ws1_slice.windows(ws2_len);
-
-        /* Find the first offset into ws1 where the window is equal to
-         * the ws2 contents. Return null pointer if no match is found. */
-        match ws1_windows.position(|ws1_window| ws1_window == ws2_slice) {
-            Some(pos) => unsafe { ws1.add(pos).cast_mut() },
-            None => ptr::null_mut(),
-        }
+pub unsafe extern "C" fn wcsstr(mut ws1: *const wchar_t, ws2: *const wchar_t) -> *mut wchar_t {
+    let first = unsafe { *ws2 };
+    if first == 0 {
+        return ws1.cast_mut();
     }
+
+    while {
+        ws1 = unsafe { wcschr(ws1, first) };
+        !ws1.is_null()
+    } {
+        let mut i = 1;
+        loop {
+            let c = unsafe { *ws2.add(i) };
+            if c == 0 {
+                // We reached the end of the needle, everything matches this far
+                return ws1.cast_mut();
+            }
+            if unsafe { *ws1.add(i) } != c {
+                break;
+            }
+            i += 1;
+        }
+        ws1 = unsafe { ws1.add(1) };
+    }
+
+    ptr::null_mut()
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcstod.html>.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn wcstod(mut ptr: *const wchar_t, end: *mut *mut wchar_t) -> c_double {
-    const RADIX: u32 = 10;
-
-    skipws!(ptr);
-    let negative = unsafe { *ptr } == '-' as wchar_t;
-    if negative {
-        ptr = unsafe { ptr.add(1) };
-    }
-
-    let mut result: c_double = 0.0;
-    while let Some(digit) = char::from_u32(unsafe { *ptr } as _).and_then(|c| c.to_digit(RADIX)) {
-        result *= 10.0;
-        if negative {
-            result -= c_double::from(digit);
-        } else {
-            result += c_double::from(digit);
-        }
-        ptr = unsafe { ptr.add(1) };
-    }
-    if unsafe { *ptr } == '.' as wchar_t {
-        ptr = unsafe { ptr.add(1) };
-
-        let mut scale = 1.0;
-        while let Some(digit) = char::from_u32(unsafe { *ptr } as _).and_then(|c| c.to_digit(RADIX))
-        {
-            scale /= 10.0;
-            if negative {
-                result -= c_double::from(digit) * scale;
-            } else {
-                result += c_double::from(digit) * scale;
-            }
-            ptr = unsafe { ptr.add(1) };
-        }
-    }
-    if !end.is_null() {
-        unsafe { *end = ptr.cast_mut() };
-    }
-    result
+pub unsafe extern "C" fn wcstof(ptr: *const wchar_t, end: *mut *mut wchar_t) -> c_float {
+    let s = unsafe { WStr::from_ptr(ptr) };
+    let end = unsafe { Out::nullable(end) };
+    c_str::strto_float::<c_float, c_str::Wide, LocaleData>(s, end, locale::current_locale())
 }
+
+/// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcstod.html>.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wcstod(ptr: *const wchar_t, end: *mut *mut wchar_t) -> c_double {
+    let s = unsafe { WStr::from_ptr(ptr) };
+    let end = unsafe { Out::nullable(end) };
+    c_str::strto_float::<c_double, c_str::Wide, LocaleData>(s, end, locale::current_locale())
+}
+
+// TODO: wcstold(), when long double is available
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcstok.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wcstok(
-    mut wcs: *mut wchar_t,
+    wcs: *mut wchar_t,
     delim: *const wchar_t,
     state: *mut *mut wchar_t,
 ) -> *mut wchar_t {
-    // Choose starting position
-    if wcs.is_null() {
-        if (unsafe { *state }).is_null() {
-            // There was no next token
-            return ptr::null_mut();
-        }
-        wcs = unsafe { *state };
-    }
-
-    // Advance past any delimiters
-    wcs = unsafe { wcs.add(wcsspn(wcs, delim)) };
-
-    // Check end
-    if unsafe { *wcs } == 0 {
-        unsafe { *state = ptr::null_mut() };
-        return ptr::null_mut();
-    }
-
-    // Advance *to* any delimiters
-    let end = unsafe { wcspbrk(wcs, delim) };
-    if end.is_null() {
-        unsafe { *state = ptr::null_mut() };
-    } else {
-        unsafe { *end = 0 };
-        unsafe { *state = end.add(1) };
-    }
-    wcs
+    unsafe { c_str::strto_token::<c_str::Wide>(wcs, WStr::from_ptr(delim), &mut *state) }
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcstol.html>.
@@ -968,10 +938,25 @@ pub unsafe extern "C" fn wcswidth(pwcs: *const wchar_t, n: size_t) -> c_int {
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcsxfrm.html>.
 #[unsafe(no_mangle)]
-#[expect(unused_variables, reason = "function not yet implemented")]
-pub extern "C" fn wcsxfrm(ws1: *mut wchar_t, ws2: *const wchar_t, n: size_t) -> size_t {
-    todo_skip!(0, "wcsxfrm is not implemented");
-    0
+pub unsafe extern "C" fn wcsxfrm(ws1: *mut wchar_t, ws2: *const wchar_t, n: size_t) -> size_t {
+    unsafe { wcsxfrm_l(ws1, ws2, n, core::ptr::null_mut()) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wcsxfrm_l(
+    ws1: *mut wchar_t,
+    ws2: *const wchar_t,
+    n: size_t,
+    loc: locale_t,
+) -> size_t {
+    let loc = locale::resolve_locale(loc);
+    let src = unsafe { WStr::from_ptr(ws2) }.to_chars();
+    let dst = if n == 0 || ws1.is_null() {
+        &mut []
+    } else {
+        unsafe { core::slice::from_raw_parts_mut(ws1.cast::<u32>(), n) }
+    };
+    loc.wcsxfrm(dst, src)
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wctob.html>.
@@ -1096,38 +1081,35 @@ pub unsafe extern "C" fn wscanf(format: *const wchar_t, __valist: ...) -> c_int 
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcscasecmp.html>.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn wcscasecmp(mut s1: *const wchar_t, mut s2: *const wchar_t) -> c_int {
-    unsafe {
-        while *s1 != 0 && *s2 != 0 {
-            if towlower(*s1 as wint_t) != towlower(*s2 as wint_t) {
-                break;
-            }
-            s1 = s1.add(1);
-            s2 = s2.add(1);
-        }
-        let result = towlower(*s1 as wint_t).wrapping_sub(towlower(*s2 as wint_t));
-        result as c_int
-    }
+pub unsafe extern "C" fn wcscasecmp(s1: *const wchar_t, s2: *const wchar_t) -> c_int {
+    unsafe { wcsncasecmp_l(s1, s2, usize::MAX, core::ptr::null_mut()) }
+}
+
+/// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcscasecmp.html>.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wcscasecmp_l(
+    s1: *const wchar_t,
+    s2: *const wchar_t,
+    loc: locale_t,
+) -> c_int {
+    unsafe { wcsncasecmp_l(s1, s2, usize::MAX, loc) }
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcsncasecmp.html>.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn wcsncasecmp(
-    mut s1: *const wchar_t,
-    mut s2: *const wchar_t,
+pub unsafe extern "C" fn wcsncasecmp(s1: *const wchar_t, s2: *const wchar_t, n: size_t) -> c_int {
+    unsafe { wcsncasecmp_l(s1, s2, n, core::ptr::null_mut()) }
+}
+
+/// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/wcsncasecmp_l.html>.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wcsncasecmp_l(
+    s1: *const wchar_t,
+    s2: *const wchar_t,
     n: size_t,
+    loc: locale_t,
 ) -> c_int {
-    if n == 0 {
-        return 0;
-    }
-    unsafe {
-        for _ in 0..n {
-            if *s1 == 0 || *s2 == 0 || towlower(*s1 as wint_t) != towlower(*s2 as wint_t) {
-                return towlower(*s1 as wint_t).wrapping_sub(towlower(*s2 as wint_t)) as c_int;
-            }
-            s1 = s1.add(1);
-            s2 = s2.add(1);
-        }
-        0
-    }
+    let (s1, s2) = unsafe { (WStr::from_ptr(s1), WStr::from_ptr(s2)) };
+    let loc = locale::resolve_locale(loc);
+    c_str::ord_to_c_int(s1.cmp_n_with(s2, n, |c| loc.to_wlower(c)))
 }

@@ -4,13 +4,12 @@
 
 use core::{iter::once, mem, ptr, slice};
 
-use cbitset::BitSet256;
-
 use crate::{
+    c_str::{self, CStr, Locale},
     casting::{CCharToU8, U8PtrToCCharPtr},
     header::{
         errno::{ENOMEM, ERANGE, STR_ERROR, STRERROR_MAX},
-        signal,
+        locale, signal,
     },
     iter::{NulTerminated, NulTerminatedInclusive, SrcDstPtrIter},
     platform::{
@@ -20,7 +19,7 @@ use crate::{
     raw_cell::RawCell,
 };
 
-use super::{bits_locale_t::locale_t, locale::THREAD_LOCALE};
+use super::bits_locale_t::locale_t;
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/memccpy.html>.
 ///
@@ -261,11 +260,17 @@ pub unsafe extern "C" fn stpncpy(
     s1
 }
 
-/// Non-POSIX, see <https://www.man7.org/linux/man-pages/man3/strstr.3.html>.
+/// Non-POSIX, see <https://www.man7.org/linux/man-pages/man3/strcasestr.3.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strcasestr(haystack: *const c_char, needle: *const c_char) -> *mut c_char {
-    unsafe { inner_strstr(haystack, needle, !32) }
+    let (haystack, needle) = unsafe { (CStr::from_ptr(haystack), CStr::from_ptr(needle)) };
+    let loc = locale::current_locale();
+    haystack
+        .find_substr_with(needle, |a, b| loc.to_lower(a) == loc.to_lower(b))
+        .map_or(ptr::null_mut(), |s| s.as_ptr().cast_mut())
 }
+
+// TODO: useful extension not portable: strcasestr_l
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strcat.html>.
 #[unsafe(no_mangle)]
@@ -295,7 +300,7 @@ pub unsafe extern "C" fn strchr(s: *const c_char, c: c_int) -> *mut c_char {
     ptr.cast_mut()
 }
 
-/// Non-POSIX, see <https://man7.org/linux/man-pages/man3/strchr.3.html>.
+/// Non-POSIX, see <https://man7.org/linux/man-pages/man3/strchrnul.3.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strchrnul(s: *const c_char, c: c_int) -> *mut c_char {
     let mut s = s.cast_mut();
@@ -338,10 +343,11 @@ pub unsafe extern "C" fn strcmp(s1: *const c_char, s2: *const c_char) -> c_int {
 pub unsafe extern "C" fn strcoll_l(
     s1: *const c_char,
     s2: *const c_char,
-    _locale: locale_t,
+    locale: locale_t,
 ) -> c_int {
-    // relibc has no locale stuff (yet)
-    unsafe { strcmp(s1, s2) }
+    let (s1, s2) = unsafe { (CStr::from_ptr(s1), CStr::from_ptr(s2)) };
+    let loc = locale::resolve_locale(locale);
+    c_str::ord_to_c_int(loc.strcoll(s1.to_bytes(), s2.to_bytes()))
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strcoll.html>.
@@ -356,7 +362,7 @@ pub unsafe extern "C" fn strcoll_l(
 /// to the current locale.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strcoll(s1: *const c_char, s2: *const c_char) -> c_int {
-    unsafe { strcoll_l(s1, s2, THREAD_LOCALE as locale_t) }
+    unsafe { strcoll_l(s1, s2, core::ptr::null_mut()) }
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strcpy.html>.
@@ -371,37 +377,11 @@ pub unsafe extern "C" fn strcpy(dst: *mut c_char, src: *const c_char) -> *mut c_
     dst
 }
 
-pub unsafe fn inner_strspn(s1: *const c_char, s2: *const c_char, cmp: bool) -> size_t {
-    let mut s1 = s1.cast::<u8>();
-    let mut s2 = s2.cast::<u8>();
-
-    // The below logic is effectively ripped from the musl implementation. It
-    // works by placing each byte as it's own bit in an array of numbers. Each
-    // number can hold up to 8 * mem::size_of::<usize>() bits. We need 256 bits
-    // in total, to fit one byte.
-
-    let mut set = BitSet256::new();
-
-    while unsafe { *s2 } != 0 {
-        set.insert(unsafe { *s2 } as usize);
-        s2 = unsafe { s2.add(1) };
-    }
-
-    let mut i = 0;
-    while unsafe { *s1 } != 0 {
-        if set.contains(unsafe { *s1 } as usize) != cmp {
-            break;
-        }
-        i += 1;
-        s1 = unsafe { s1.add(1) };
-    }
-    i
-}
-
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strcspn.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strcspn(s1: *const c_char, s2: *const c_char) -> size_t {
-    unsafe { inner_strspn(s1, s2, false) }
+    let (s1, s2) = unsafe { (CStr::from_ptr(s1), CStr::from_ptr(s2)) };
+    s1.span(s2, true)
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strdup.html>.
@@ -433,7 +413,7 @@ pub unsafe extern "C" fn strerror_l(errnum: c_int, _loc: locale_t) -> *mut c_cha
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strerror.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strerror(errnum: c_int) -> *mut c_char {
-    unsafe { strerror_l(errnum, THREAD_LOCALE as locale_t) }
+    unsafe { strerror_l(errnum, core::ptr::null_mut()) }
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strerror_r.html>.
@@ -622,12 +602,9 @@ pub unsafe extern "C" fn strnlen_s(s: *const c_char, size: size_t) -> size_t {
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strpbrk.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strpbrk(s1: *const c_char, s2: *const c_char) -> *mut c_char {
-    let p = unsafe { s1.add(strcspn(s1, s2)) };
-    if unsafe { *p } != 0 {
-        p.cast_mut()
-    } else {
-        ptr::null_mut()
-    }
+    let (s1, s2) = unsafe { (CStr::from_ptr(s1), CStr::from_ptr(s2)) };
+    s1.find_any(s2)
+        .map_or(ptr::null_mut(), |s| s.as_ptr().cast_mut())
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strrchr.html>.
@@ -666,37 +643,39 @@ pub unsafe extern "C" fn strsignal(signum: c_int) -> *mut c_char {
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strspn.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strspn(s1: *const c_char, s2: *const c_char) -> size_t {
-    unsafe { inner_strspn(s1, s2, true) }
+    let (s1, s2) = unsafe { (CStr::from_ptr(s1), CStr::from_ptr(s2)) };
+    s1.span(s2, false)
 }
 
-unsafe fn inner_strstr(
-    mut haystack: *const c_char,
-    needle: *const c_char,
-    mask: c_char,
-) -> *mut c_char {
-    while unsafe { *haystack } != 0 {
-        let mut i = 0;
+/// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strstr.html>.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn strstr(mut s1: *const c_char, s2: *const c_char) -> *mut c_char {
+    let first = c_int::from(unsafe { *s2 });
+    if first == 0 {
+        return s1.cast_mut();
+    }
+
+    while {
+        s1 = unsafe { strchr(s1, first) };
+        !s1.is_null()
+    } {
+        let mut i = 1;
         loop {
-            if unsafe { *needle.offset(i) } == 0 {
+            let n = unsafe { *s2.add(i) };
+            if n == 0 {
                 // We reached the end of the needle, everything matches this far
-                return haystack.cast_mut();
+                return s1.cast_mut();
             }
-            if unsafe { *haystack.offset(i) } & mask != unsafe { *needle.offset(i) } & mask {
+            if unsafe { *s1.add(i) } != n {
                 break;
             }
 
             i += 1;
         }
 
-        haystack = unsafe { haystack.add(1) };
+        s1 = unsafe { s1.add(1) };
     }
     ptr::null_mut()
-}
-
-/// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strstr.html>.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn strstr(haystack: *const c_char, needle: *const c_char) -> *mut c_char {
-    unsafe { inner_strstr(haystack, needle, !0) }
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strtok.html>.
@@ -713,34 +692,7 @@ pub unsafe extern "C" fn strtok_r(
     delimiter: *const c_char,
     lasts: *mut *mut c_char,
 ) -> *mut c_char {
-    // musl returns null if both s and lasts are null, it sets s to lasts otherwise
-    let mut haystack = s;
-    if haystack.is_null() {
-        if (unsafe { *lasts }).is_null() {
-            return ptr::null_mut();
-        }
-        haystack = unsafe { *lasts };
-    }
-
-    // Skip past any extra delimiter left over from previous call
-    haystack = unsafe { haystack.add(strspn(haystack, delimiter)) };
-    if unsafe { *haystack } == 0 {
-        unsafe { *lasts = haystack };
-        return ptr::null_mut();
-    }
-
-    // Build token by injecting null byte into delimiter
-    let token = haystack;
-    haystack = unsafe { strpbrk(token, delimiter) };
-    if !haystack.is_null() {
-        unsafe { haystack.write(0) };
-        haystack = unsafe { haystack.add(1) };
-        unsafe { *lasts = haystack };
-    } else {
-        unsafe { *lasts = token.add(strlen(token)) };
-    }
-
-    token
+    unsafe { c_str::strto_token::<c_str::Thin>(s, CStr::from_ptr(delimiter), &mut *lasts) }
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strxfrm_l.html>.
@@ -749,18 +701,20 @@ pub unsafe extern "C" fn strxfrm_l(
     s1: *mut c_char,
     s2: *const c_char,
     n: size_t,
-    _loc: locale_t,
+    loc: locale_t,
 ) -> size_t {
-    // relibc has no locale stuff (yet)
-    let len = unsafe { strlen(s2) };
-    if len < n {
-        unsafe { strcpy(s1, s2) };
-    }
-    len
+    let loc = locale::resolve_locale(loc);
+    let src = unsafe { CStr::from_ptr(s2) }.to_bytes();
+    let dst = if n == 0 || s1.is_null() {
+        &mut []
+    } else {
+        unsafe { slice::from_raw_parts_mut(s1.cast::<u8>(), n) }
+    };
+    loc.strxfrm(dst, src)
 }
 
 /// See <https://pubs.opengroup.org/onlinepubs/9799919799/functions/strxfrm.html>.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn strxfrm(s1: *mut c_char, s2: *const c_char, n: size_t) -> size_t {
-    unsafe { strxfrm_l(s1, s2, n, THREAD_LOCALE as locale_t) }
+    unsafe { strxfrm_l(s1, s2, n, core::ptr::null_mut()) }
 }

@@ -1,6 +1,6 @@
 //! Nul-terminated byte strings.
 
-use core::{alloc::Layout, marker::PhantomData, ptr::NonNull, str::Utf8Error};
+use core::{alloc::Layout, cmp::Ordering, marker::PhantomData, ptr::NonNull, str::Utf8Error};
 
 use alloc::{borrow::Cow, boxed::Box, string::String};
 
@@ -22,7 +22,7 @@ pub trait Kind: private::Sealed + Copy + 'static {
     /// c_char or wchar_t
     type C: Copy + 'static;
     // u8 or u32
-    type Char: Copy + From<u8> + Into<u32> + PartialEq + 'static;
+    type Char: Copy + From<u8> + Into<u32> + Ord + 'static;
 
     const NUL: Self::Char;
 
@@ -33,12 +33,15 @@ pub trait Kind: private::Sealed + Copy + 'static {
 
     fn chars_from_bytes(b: &[u8]) -> Option<&[Self::Char]>;
     fn chars_to_bytes(c: &[Self::Char]) -> Option<&[u8]>;
+    fn is_space(c: Self::Char) -> bool;
 
     unsafe fn strlen(s: *const Self::C) -> usize;
-    unsafe fn strchr(s: *const Self::C, c: Self::C) -> *const Self::C;
-    unsafe fn strchrnul(s: *const Self::C, c: Self::C) -> *const Self::C;
+    unsafe fn strnlen(s: *const Self::C, maxlen: usize) -> usize;
+    unsafe fn strchr(s: *const Self::C, c: Self::Char) -> *const Self::C;
+    unsafe fn strchrnul(s: *const Self::C, c: Self::Char) -> *const Self::C;
+    unsafe fn strrchr(s: *const Self::C, c: Self::Char) -> *const Self::C;
     unsafe fn strncmp(s1: *const Self::C, s2: *const Self::C, n: usize) -> core::cmp::Ordering;
-    unsafe fn strncasecmp(s1: *const Self::C, s2: *const Self::C, n: usize) -> core::cmp::Ordering;
+    unsafe fn strstr(haystack: *const Self::C, needle: *const Self::C) -> *const Self::C;
 }
 impl Kind for Thin {
     type C = c_char;
@@ -47,20 +50,26 @@ impl Kind for Thin {
     const NUL: Self::Char = 0;
     const IS_THIN_NOT_WIDE: bool = true;
 
-    unsafe fn strlen(s: *const c_char) -> usize {
+    unsafe fn strlen(s: *const Self::C) -> usize {
         unsafe { crate::header::string::strlen(s) }
     }
-    unsafe fn strchr(s: *const c_char, c: c_char) -> *const c_char {
-        unsafe { crate::header::string::strchr(s, c.into()) }
+    unsafe fn strnlen(s: *const Self::C, maxlen: usize) -> usize {
+        unsafe { crate::header::string::strnlen(s, maxlen) }
     }
-    unsafe fn strchrnul(s: *const c_char, c: c_char) -> *const c_char {
-        unsafe { crate::header::string::strchrnul(s, c.into()) }
+    unsafe fn strchr(s: *const Self::C, c: Self::Char) -> *const Self::C {
+        unsafe { crate::header::string::strchr(s, c.into()) }.cast_const()
+    }
+    unsafe fn strchrnul(s: *const Self::C, c: Self::Char) -> *const Self::C {
+        unsafe { crate::header::string::strchrnul(s, c.into()) }.cast_const()
+    }
+    unsafe fn strrchr(s: *const Self::C, c: Self::Char) -> *const Self::C {
+        unsafe { crate::header::string::strrchr(s, c.into()) }.cast_const()
     }
     unsafe fn strncmp(s1: *const Self::C, s2: *const Self::C, n: usize) -> core::cmp::Ordering {
         unsafe { crate::header::string::strncmp(s1, s2, n) }.cmp(&0)
     }
-    unsafe fn strncasecmp(s1: *const Self::C, s2: *const Self::C, n: usize) -> core::cmp::Ordering {
-        unsafe { crate::header::strings::strncasecmp(s1, s2, n) }.cmp(&0)
+    unsafe fn strstr(s1: *const Self::C, s2: *const Self::C) -> *const Self::C {
+        unsafe { crate::header::string::strstr(s1, s2) }
     }
     fn r2c(c: u8) -> c_char {
         c as _
@@ -74,6 +83,9 @@ impl Kind for Thin {
     fn chars_to_bytes(c: &[Self::Char]) -> Option<&[u8]> {
         Some(c)
     }
+    fn is_space(c: Self::Char) -> bool {
+        crate::header::ctype::isspace(c.into()) != 0
+    }
 }
 impl Kind for Wide {
     type C = wchar_t;
@@ -85,21 +97,23 @@ impl Kind for Wide {
     unsafe fn strlen(s: *const Self::C) -> usize {
         unsafe { crate::header::wchar::wcslen(s) }
     }
-    unsafe fn strchr(s: *const Self::C, c: Self::C) -> *const Self::C {
-        unsafe { crate::header::wchar::wcschr(s, c) }
+    unsafe fn strnlen(s: *const Self::C, maxlen: usize) -> usize {
+        unsafe { crate::header::wchar::wcsnlen(s, maxlen) }
     }
-    unsafe fn strchrnul(mut s: *const Self::C, c: Self::C) -> *const Self::C {
-        // TODO: optimized function
-        while unsafe { s.read() } != c && unsafe { s.read() } != 0 {
-            s = unsafe { s.add(1) };
-        }
-        s
+    unsafe fn strchr(s: *const Self::C, c: Self::Char) -> *const Self::C {
+        unsafe { crate::header::wchar::wcschr(s, Self::r2c(c)) }.cast_const()
+    }
+    unsafe fn strchrnul(s: *const Self::C, c: Self::Char) -> *const Self::C {
+        unsafe { crate::header::wchar::wcschrnul(s, Self::r2c(c)) }.cast_const()
+    }
+    unsafe fn strrchr(s: *const Self::C, c: Self::Char) -> *const Self::C {
+        unsafe { crate::header::wchar::wcsrchr(s, Self::r2c(c)) }.cast_const()
     }
     unsafe fn strncmp(s1: *const Self::C, s2: *const Self::C, n: usize) -> core::cmp::Ordering {
         unsafe { crate::header::wchar::wcsncmp(s1, s2, n) }.cmp(&0)
     }
-    unsafe fn strncasecmp(s1: *const Self::C, s2: *const Self::C, n: usize) -> core::cmp::Ordering {
-        unsafe { crate::header::wchar::wcsncasecmp(s1, s2, n) }.cmp(&0)
+    unsafe fn strstr(haystack: *const Self::C, needle: *const Self::C) -> *const Self::C {
+        unsafe { crate::header::wchar::wcsstr(haystack, needle) }
     }
     fn r2c(c: Self::Char) -> Self::C {
         c as _
@@ -112,6 +126,9 @@ impl Kind for Wide {
     }
     fn chars_to_bytes(_: &[Self::Char]) -> Option<&[u8]> {
         None
+    }
+    fn is_space(c: Self::Char) -> bool {
+        crate::header::wctype::iswspace(c) != 0
     }
 }
 
@@ -154,17 +171,10 @@ impl<'a, T: Kind> NulStr<'a, T> {
         self,
         c: impl Into<T::Char>,
     ) -> Result<(&'a [T::Char], Self), (&'a [T::Char], Self)> {
-        let c = c.into();
-
-        // SAFETY: strchrnul expects self.as_ptr() to be valid up to and including its last NUL
-        // byte
-        let found = unsafe { T::strchrnul(self.as_ptr(), T::r2c(c)) };
-
+        let found = self.find_or_end(c.into());
         // SAFETY: the pointer returned from strchrnul is always a substring of this string, and
         // hence always valid as a CStr.
-        let found = unsafe { Self::from_ptr(found) };
         let until = unsafe { self.slice_until_substr(found) };
-
         if found.first() == T::NUL {
             // The character was not found, and we got the end of the string instead.
             Err((until, found))
@@ -202,14 +212,19 @@ impl<'a, T: Kind> NulStr<'a, T> {
         unsafe {
             // SAFETY: the only requirement is for self.as_ptr() to be valid up to and including
             // the nearest NUL byte, which this type requires
-            let ret = T::strchr(self.as_ptr(), T::r2c(c));
-            // SAFETY: strchr must either return NULL (not found) or a substring of self, which can
-            // never exceed the nearest NUL byte of self
-            Self::from_nullable_ptr(ret)
+            Self::from_nullable_ptr(T::strchr(self.as_ptr(), c))
         }
     }
-    // TODO: strrchr, strchrnul wrappers
-
+    #[doc(alias = "strrchr")]
+    #[doc(alias = "wcsrchr")]
+    #[inline]
+    pub fn rfind(self, c: T::Char) -> Option<Self> {
+        unsafe {
+            // SAFETY: the only requirement is for self.as_ptr() to be valid up to and including
+            // the nearest NUL byte, which this type requires
+            Self::from_nullable_ptr(T::strrchr(self.as_ptr(), c))
+        }
+    }
     #[inline]
     pub fn contains(self, c: T::Char) -> bool {
         self.find(c).is_some()
@@ -235,19 +250,18 @@ impl<'a, T: Kind> NulStr<'a, T> {
     /// Split this string into `Some((first_byte, string_after_that))` or `None` if empty.
     #[inline]
     pub fn split_first(self) -> Option<(T::Char, Self)> {
-        if self.first() == T::NUL {
-            return None;
-        }
-        Some((self.first(), unsafe {
-            Self::from_ptr(self.as_ptr().add(1))
-        }))
+        let (c, next) = self.split_first_with_nul();
+        Some((c, next?))
+    }
+    #[inline]
+    pub fn split_first_with_nul(self) -> (T::Char, Option<Self>) {
+        let c = self.first();
+        let next = (c != T::NUL).then(|| unsafe { Self::from_ptr(self.as_ptr().add(1)) });
+        (c, next)
     }
     pub fn to_chars_with_nul(self) -> &'a [T::Char] {
-        unsafe {
-            // SAFETY: The string must be valid at least until (and including) the NUL byte.
-            let len = T::strlen(self.ptr.as_ptr());
-            core::slice::from_raw_parts(self.ptr.as_ptr().cast(), len + 1)
-        }
+        let len = self.len();
+        unsafe { core::slice::from_raw_parts(self.ptr.as_ptr().cast(), len + 1) }
     }
     pub fn to_chars(self) -> &'a [T::Char] {
         let s = self.to_chars_with_nul();
@@ -273,11 +287,26 @@ impl<'a, T: Kind> NulStr<'a, T> {
 
         Ok(unsafe { Self::from_chars_with_nul_unchecked(chars) })
     }
+    pub fn trim_start_whitespace(mut self) -> Self {
+        while let Some((c, next)) = self.split_first()
+            && T::is_space(c)
+        {
+            self = next;
+        }
+        self
+    }
     /// Scan the string to get its length.
     #[doc(alias = "strlen")]
     #[doc(alias = "wcslen")]
     pub fn len(self) -> usize {
-        self.to_chars().len()
+        // SAFETY: The string must be valid at least until (and including) the NUL byte.
+        unsafe { T::strlen(self.as_ptr()) }
+    }
+    #[inline]
+    #[doc(alias = "strnlen")]
+    #[doc(alias = "wcsnlen")]
+    pub fn len_n(self, maxlen: usize) -> usize {
+        unsafe { T::strnlen(self.as_ptr(), maxlen) }
     }
     #[inline]
     pub fn is_empty(self) -> bool {
@@ -290,7 +319,7 @@ impl<'a, T: Kind> NulStr<'a, T> {
     ///
     /// The caller must ensure that `n` is less than `self.len() + 1`.
     #[inline]
-    pub unsafe fn advance_unchecked(self, n: usize) -> (&'a [T::Char], Self) {
+    unsafe fn advance_unchecked(self, n: usize) -> (&'a [T::Char], Self) {
         debug_assert!(n < self.len() + 1, "UB");
 
         let until = unsafe { core::slice::from_raw_parts(self.as_ptr().cast::<T::Char>(), n) };
@@ -299,17 +328,9 @@ impl<'a, T: Kind> NulStr<'a, T> {
         (until, then)
     }
     /// If the string starts with `prefix`, return `Some(next)`.
-    #[inline]
-    pub fn strip_prefix(self, prefix: &[T::Char]) -> Option<Self> {
-        self.strip_prefix_full(prefix).map(|(_, n)| n)
-    }
-
-    /// If the string starts with `prefix`, return `Some((prefix_slice, next))`, otherwise return
-    /// `None`.
-    ///
     /// It's a logic error for the prefix to contain NUL bytes.
     #[inline]
-    pub fn strip_prefix_full(self, prefix: &[T::Char]) -> Option<(&'a [T::Char], Self)> {
+    pub fn strip_prefix(self, prefix: &[T::Char]) -> Option<Self> {
         assert!(!prefix.contains(&T::NUL));
 
         // SAFETY:
@@ -322,26 +343,171 @@ impl<'a, T: Kind> NulStr<'a, T> {
         }
         // SAFETY: We already know `prefix.len()` bytes of `self` equal `prefix`, so obviously we
         // can advance by at least that. It's required that the prefix does not contain any NUL bytes, for this to be valid.
-        Some(unsafe { self.advance_unchecked(prefix.len()) })
+        Some(unsafe { self.advance_unchecked(prefix.len()).1 })
     }
 
-    /// If the string starts with `prefix`, ignoring case, return `Some(next)`.
+    /// Strip ASCII-based string bytes
     #[inline]
-    pub fn strip_case_insensitive_prefix(self, prefix: &[T::Char]) -> Option<Self> {
-        assert!(!prefix.contains(&T::NUL));
-
-        // SAFETY:
-        // - strncasecmp can never read `prefix` out-of-bounds as it's already limited by its length
-        // - strncasecmp will never read `self` out-of-bounds as it respects the NUL terminator
-        if unsafe { T::strncasecmp(self.as_ptr(), prefix.as_ptr().cast::<T::C>(), prefix.len()) }
-            != core::cmp::Ordering::Equal
-        {
-            return None;
+    pub fn strip_ascii_prefix(self, prefix: &[u8]) -> Option<Self> {
+        if let Some(chars) = T::chars_from_bytes(prefix) {
+            self.strip_prefix(chars)
+        } else {
+            self.strip_ascii_prefix_with(prefix, |a, b| a == b.into())
         }
-        // SAFETY: We already know `prefix.len()` bytes of `self` equal `prefix`, so obviously we
-        // can advance by at least that. It's required that the prefix does not contain any NUL bytes, for this to be valid.
-        let (_, output) = unsafe { self.advance_unchecked(prefix.len()) };
-        Some(output)
+    }
+
+    /// Strip ASCII-based string bytes with specified comparer
+    #[inline]
+    pub fn strip_ascii_prefix_with(
+        self,
+        prefix: &[u8],
+        mut eq: impl FnMut(T::Char, u8) -> bool,
+    ) -> Option<Self> {
+        let mut s = self;
+        for &expected in prefix {
+            let (c, rest) = s.split_first()?;
+            if !eq(c, expected) {
+                return None;
+            }
+            s = rest;
+        }
+        Some(s)
+    }
+
+    #[inline]
+    #[doc(alias = "strspn")]
+    #[doc(alias = "strcspn")]
+    #[doc(alias = "wcsspn")]
+    #[doc(alias = "wcscspn")]
+    pub fn span(self, set: Self, complement: bool) -> usize {
+        let Some((first, rest)) = set.split_first() else {
+            return if complement { self.len() } else { 0 };
+        };
+
+        if rest.is_empty() {
+            let mut cur = self;
+            let mut count = 0;
+            while let Some((c, next)) = cur.split_first()
+                && (c == first) != complement
+            {
+                count += 1;
+                cur = next;
+            }
+            return count;
+        }
+
+        // The below logic is effectively ripped from the musl implementation. It
+        // works by placing each byte as it's own bit in an array of numbers. Each
+        // number can hold up to 8 * mem::size_of::<usize>() bits. We need 256 bits
+        // in total, to fit one byte.
+        let mut bitset = cbitset::BitSet256::new();
+
+        let mut has_wide = false;
+        let mut s = set;
+        while let Some((c, next)) = s.split_first() {
+            let v: u32 = c.into();
+            if T::IS_THIN_NOT_WIDE || v < 256 {
+                bitset.insert(v as usize);
+            } else {
+                has_wide = true;
+            }
+            s = next;
+        }
+
+        let mut cur = self;
+        let mut count = 0;
+        while let Some((c, next)) = cur.split_first() {
+            let v: u32 = c.into();
+            let in_set = if T::IS_THIN_NOT_WIDE || v < 256 {
+                bitset.contains(v as usize)
+            } else {
+                has_wide && set.contains(c)
+            };
+            if in_set == complement {
+                break;
+            }
+            count += 1;
+            cur = next;
+        }
+        count
+    }
+
+    #[inline]
+    #[doc(alias = "strpbrk")]
+    #[doc(alias = "wcspbrk")]
+    pub fn find_any(self, set: Self) -> Option<Self> {
+        let n = self.span(set, true);
+        // SAFETY: `span` never advances past NUL.
+        let rest = unsafe { self.advance_unchecked(n).1 };
+        (!rest.is_empty()).then_some(rest)
+    }
+
+    #[inline]
+    #[doc(alias = "strstr")]
+    #[doc(alias = "wcsstr")]
+    pub fn find_substr(self, needle: Self) -> Option<Self> {
+        // SAFETY: strstr expects both `self` and `needle` are valid NUL-terminated strings.
+        unsafe { Self::from_nullable_ptr(T::strstr(self.as_ptr(), needle.as_ptr())) }
+    }
+    #[inline]
+    #[doc(alias = "strcasestr")]
+    pub fn find_substr_with(
+        self,
+        needle: Self,
+        mut eq: impl FnMut(T::Char, T::Char) -> bool,
+    ) -> Option<Self> {
+        let needle_chars = needle.to_chars();
+        let haystack_chars = self.to_chars();
+        if needle_chars.is_empty() {
+            return Some(self);
+        }
+        let pos = haystack_chars
+            .windows(needle_chars.len())
+            .position(|w| w.iter().zip(needle_chars).all(|(&a, &b)| eq(a, b)))?;
+        // SAFETY: `pos < haystack_chars.len()`.
+        Some(unsafe { self.advance_unchecked(pos).1 })
+    }
+
+    #[inline]
+    #[doc(alias = "strchrnul")]
+    #[doc(alias = "wcschrnul")]
+    pub fn find_or_end(self, c: T::Char) -> Self {
+        // SAFETY: strchrnul expects self.as_ptr() to be valid up to and including its last NUL byte
+        unsafe { Self::from_ptr(T::strchrnul(self.as_ptr(), c)) }
+    }
+
+    #[inline]
+    #[doc(alias = "strncmp")]
+    #[doc(alias = "wcsncmp")]
+    pub fn cmp_n(self, other: Self, n: usize) -> Ordering {
+        // SAFETY: strncmp expects both `self` and `other` are valid NUL-terminated strings.
+        unsafe { T::strncmp(self.as_ptr(), other.as_ptr(), n) }
+    }
+
+    #[inline]
+    #[doc(alias = "strncasecmp_l")]
+    #[doc(alias = "wcsncasecmp_l")]
+    pub fn cmp_n_with(
+        mut self,
+        mut other: Self,
+        n: usize,
+        mut to_lower: impl FnMut(T::Char) -> T::Char,
+    ) -> Ordering {
+        for _ in 0..n {
+            let (a, next_a) = self.split_first_with_nul();
+            let (b, next_b) = other.split_first_with_nul();
+            match to_lower(a).cmp(&to_lower(b)) {
+                Ordering::Equal => match (next_a, next_b) {
+                    (Some(na), Some(nb)) => {
+                        self = na;
+                        other = nb;
+                    }
+                    _ => return Ordering::Equal,
+                },
+                ord => return ord,
+            }
+        }
+        Ordering::Equal
     }
 
     /// Casts a slice of strings to raw pointers, valid because of memory layout compatibility.
@@ -420,26 +586,6 @@ impl<'a> CStr<'a> {
     #[inline]
     pub fn from_bytes_until_nul(bytes: &'a [u8]) -> Result<Self, FromCharsUntilNulError> {
         Self::from_chars_until_nul(bytes)
-    }
-
-    pub fn trim_start_whitespace(mut self) -> Self {
-        while let Some((c, next)) = self.split_first()
-            && crate::header::ctype::isspace(c.into()) != 0
-        {
-            self = next;
-        }
-        self
-    }
-}
-
-impl<'a> WStr<'a> {
-    pub fn trim_start_whitespace(mut self) -> Self {
-        while let Some((c, next)) = self.split_first()
-            && crate::header::wctype::iswspace(c) != 0
-        {
-            self = next;
-        }
-        self
     }
 }
 
