@@ -31,7 +31,7 @@ impl timespec {
         }
 
         Some(Self {
-            tv_sec: delta_sec + time_t::from(delta_nsec / NANOSECONDS),
+            tv_sec: delta_sec.checked_add(time_t::from(delta_nsec / NANOSECONDS))?,
             tv_nsec: delta_nsec % NANOSECONDS,
         })
     }
@@ -46,14 +46,14 @@ impl timespec {
         let delta_nsec = later.tv_nsec.checked_sub(earlier.tv_nsec)?;
 
         let time = if delta_nsec < 0 {
-            let roundup_sec = -delta_nsec / NANOSECONDS + 1;
-            timespec {
-                tv_sec: delta_sec - time_t::from(roundup_sec),
-                tv_nsec: roundup_sec * NANOSECONDS - delta_nsec,
+            let roundup_sec = (-delta_nsec / NANOSECONDS).checked_add(1)?;
+            Self {
+                tv_sec: delta_sec.checked_sub(time_t::from(roundup_sec))?,
+                tv_nsec: (roundup_sec.checked_mul(NANOSECONDS)?).checked_sub(-delta_nsec)?,
             }
         } else {
-            timespec {
-                tv_sec: delta_sec + time_t::from(delta_nsec / NANOSECONDS),
+            Self {
+                tv_sec: delta_sec.checked_add(time_t::from(delta_nsec / NANOSECONDS))?,
                 tv_nsec: delta_nsec % NANOSECONDS,
             }
         };
