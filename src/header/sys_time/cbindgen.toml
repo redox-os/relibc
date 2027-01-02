@@ -14,24 +14,40 @@ include_guard = "_RELIBC_SYS_TIME_H"
 language = "C"
 after_includes = """
 
+// Below macros are non-POSIX BSD extentions.
+// See: https://www.man7.org/linux/man-pages/man3/timeradd.3.html
+#if defined(_BSD_SOURCE) || defined(_DEFAULT_SOURCE)
+// Adds the time values in x and y, and places the sum in the timeval pointed
+// to by res. The result is normalized such that res->tv_usec has a value in
+// the range 0 to 999,999.
 #define timeradd(x,y,res) (void) (\
         (res)->tv_sec = (x)->tv_sec + (y)->tv_sec + (((x)->tv_usec + (y)->tv_usec) / 1000000), \
         (res)->tv_usec = ((x)->tv_usec + (y)->tv_usec) % 1000000 \
     )
+// Subtracts the time value in y from the time value in x, and places the result
+// in the timeval pointed to by res. The result is normalized such that
+// res->tv_usec has a value in the range 0 to 999,999.
 #define timersub(x,y,res) (void) ( \
         (res)->tv_sec = (x)->tv_sec - (y)->tv_sec, \
         (res)->tv_usec = ((x)->tv_usec - (y)->tv_usec), \
         ((res)->tv_usec < 0) && ((res)->tv_sec -= 1, (res)->tv_usec += 1000000) \
     )
+// Zeros out the timeval structure pointed to by t, so that it represents the
+// Epoch: 1970-01-01 00:00:00 +0000 (UTC).
 #define timerclear(t) (void) ( \
         (t)->tv_sec = 0, \
         (t)->tv_usec = 0 \
     )
+// Returns true (nonzero) if either field of the timeval structure pointed to
+// by t contains a nonzero value.
 #define timerisset(t) ((t)->tv_sec || (t)->tv_usec)
+// Compares the timer values in x and y using the operator op and returns true
+// (nonzero) or false (0) depending on the result of the comparison.
 #define timercmp(x,y,op) ((x)->tv_sec == (y)->tv_sec ? \
     (x)->tv_usec op (y)->tv_usec \
     : \
     (x)->tv_sec op (y)->tv_sec)
+#endif
 """
 style = "Tag"
 no_includes = true
